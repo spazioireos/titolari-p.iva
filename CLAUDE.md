@@ -7,8 +7,9 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - **Unico file pubblicato**: `index.html`, **JavaScript vanilla (ES5)**. Si rifà con `bash build.sh` da `testa.html` (stile e struttura) +
   `corpo.js` (logica). **Non modificare `index.html` a mano.** `build.sh` mette la configurazione Firebase, controlla la sintassi
   (`node --check`) e copia la pagina nel banco comune (`/tpiva/`).
-- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 1 · 14dic26 — sul ramo, non ancora pubblicata**
-  (il repository `spazioireos/titolari-piva` va creato da Christian: da questa sessione non si possono creare repository).
+- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
+  repository **`spazioireos/titolari-p.iva`**, col punto, l'ha creato Christian il 14/12/2026). Indirizzo: https://spazioireos.github.io/titolari-p.iva/ ⚠️ **Pages
+  da attivare da Christian** (Settings → Pages → `main`, `/ (root)`): da questa sessione non si può. Il pulsante della pagina integrata (rev 13) punta qui.
 - **Dati**: Firebase progetto `spazio-ireos-foglio-ore` (lo stesso di Fogli ore, Dipendenti e Anagrafiche).
   - **Persone**: lette in **sola lettura** dalla collection `anagrafiche` (schede con la spunta «Titolare P.IVA», `piva:true`, dalla rev 10 di
     Anagrafiche; campi `partitaIva`, `ragSoc`, `pec` più i 13 campi). A video sono **grigie**: si cambiano solo in Anagrafiche.
@@ -31,7 +32,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
   conferme, non cancella niente).
 - ⚠️ **Diciture tutte nuove, scritte da Claude** (rev 1): titoli, etichette, avvisi, la clausola fiscale del contratto (`clausolaFiscale`) e le note.
 - **Collaudo**: `collaudo/tp-rev1.cjs` (dati inventati, banco comune con finta Firebase sulla porta 8340: prima
-  `bash ../rendicontazione-usoint/collaudo/comune/prepara-comune.sh 8340`, poi `bash build.sh`). **32/0** il 14/12/2026.
+  `bash ../rendicontazione-usoint/collaudo/comune/prepara-comune.sh 8340`, che legge questa cartella `titolari-p.iva`, poi `bash build.sh`). **32/0** il 14/12/2026.
   ⚠️ Non provati: Firebase vero, il modello Word vero di Christian, l'apertura del .docx in Word.
 
 ## Regole di lavoro (come nelle altre app)
