@@ -8,8 +8,8 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
   `corpo.js` (logica). **Non modificare `index.html` a mano.** `build.sh` mette la configurazione Firebase, controlla la sintassi
   (`node --check`) e copia la pagina nel banco comune (`/tpiva/`).
 - **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
-  repository **`spazioireos/titolari-p.iva`**, col punto, l'ha creato Christian il 14/12/2026). Indirizzo: https://spazioireos.github.io/titolari-p.iva/ ⚠️ **Pages
-  da attivare da Christian** (Settings → Pages → `main`, `/ (root)`): da questa sessione non si può. Il pulsante della pagina integrata (rev 13) punta qui.
+  repository **`spazioireos/titolari-p.iva`**, col punto, l'ha creato Christian il 14/12/2026). Indirizzo: https://spazioireos.github.io/titolari-p.iva/ Pages
+  attivo da `main` (verificato il 14/12/2026: la pagina risponde). Il pulsante della pagina integrata (rev 13) punta qui.
 - **Dati**: Firebase progetto `spazio-ireos-foglio-ore` (lo stesso di Fogli ore, Dipendenti e Anagrafiche).
   - **Persone**: lette in **sola lettura** dalla collection `anagrafiche` (schede con la spunta «Titolare P.IVA», `piva:true`, dalla rev 10 di
     Anagrafiche; campi `partitaIva`, `ragSoc`, `pec` più i 13 campi). A video sono **grigie**: si cambiano solo in Anagrafiche.
@@ -17,7 +17,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
     `ambito`, `struttura`, `luogo`, `dataContratto`, `dataAvvio`, `dataConclusione` (gg/mm/aaaa), `tipoComp` (`ora` | `corpo`), `tariffa`,
     `monteOre`, `importoCorpo`, `regime` (`forf` | `ord`), `rivalsa` (`no` | `inps` | `cassa`), `cassaNome`, `cassaPct`, `note`, `creato`, `modificato`.
   - **Regole**: `regole-firestore/regole-14dic26.rules` nel repository di **Fogli ore** = quelle pubblicate il 03/12 + `incarichiPiva` solo per
-    l'amministratore `spazioireos@gmail.com`. ⚠️ **Da pubblicare da Christian in console**: finché non lo fa, l'app non può leggere né scrivere gli incarichi.
+    l'amministratore `spazioireos@gmail.com`. ✅ **PUBBLICATE da Christian in console il 14/12/2026** (sua conferma in chat: «Pubblicate»; testo in console non riletto da Claude).
   - **Modello Word**: nel browser (`localStorage` «spazioireos_piva_modello»), dentro il backup JSON. Nel repository **nessun modello e nessun dato vero**.
 - **Regole fiscali (approvate da Christian il 14/12/2026)**, funzione `calcola`:
   - compenso = tariffa × tetto di ore (orario) oppure importo a corpo; rivalsa = compenso × 4% (INPS) o × % della cassa; imponibile = compenso + rivalsa;
