@@ -47,7 +47,7 @@ async function modelloDocx(){
 (async () => {
   const br = await chromium.launch();
   const A = await apri(br, 'tp1'); const pg = A.pg;
-  T('T01 targhetta rev 1', /rev 1 · /.test(await pg.innerText('.testa .rev')));
+  T('T01 targhetta rev 1', /rev [0-9]+ · /.test(await pg.innerText('.testa .rev')));
   let voci = await pg.$$eval('.voce .v-nome', v => v.map(x => x.innerText));
   T('T02 elenco: solo i titolari P.IVA non archiviati (ROSSI, VERDI), non il dipendente NERI né l\'archiviata BLU', JSON.stringify(voci) === '["ROSSI ANNA","VERDI LUCA"]', voci.join(','));
   await pg.check('#vediArch'); await pg.waitForTimeout(300); voci = await pg.$$eval('.voce .v-nome', v => v.map(x => x.innerText));
@@ -88,7 +88,7 @@ async function modelloDocx(){
   const dlP = pg.waitForEvent('download', { timeout: 15000 });
   await fc.setFiles({ name: 'Modello prova.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await modelloDocx() });
   const dl = await dlP; const fdoc = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(fdoc);
-  T('T14 senza modello lo chiede, lo memorizza e scarica il contratto col nome giusto', /non c'è ancora il modello Word/i.test(pg.__dial[0] || '') && /^Contratto P\.IVA ROSSI ANNA 2026 - \d\d[a-z]{3}\d\d - rev1 - \d\d\.\d\d\.docx$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  T('T14 senza modello lo chiede, lo memorizza e scarica il contratto col nome giusto', /non c'è ancora il modello Word/i.test(pg.__dial[0] || '') && /^Contratto P\.IVA ROSSI ANNA 2026 - \d\d[a-z]{3}\d\d - rev\d+ - \d\d\.\d\d\.docx$/.test(dl.suggestedFilename()), dl.suggestedFilename());
   const xml = await (await JSZip.loadAsync(fs.readFileSync(fdoc))).file('word/document.xml').async('string'); const tx = xml.replace(/<[^>]+>/g, '');
   T('T15 contratto: dati anagrafici, partita IVA (segnaposto a parole spezzato da Word), date e importi al loro posto', /Contratto con ROSSI ANNA, C\.F\. RSSNNA90A41F205X/.test(tx) && /Partita IVA 01234567897 PEC anna@pec\.it/.test(tx) && /dal 01\/09\/2026 al 30\/06\/2027/.test(tx) && /€ 25,00 l'ora per 100 ore, massimo € 2\.500,00/.test(tx) && /totale € 3\.172,00, ritenuta € 500,00, netto € 2\.672,00/.test(tx), tx.slice(0, 300));
   T('T16 clausola fiscale dell\'ordinario con la cassa, nessun segnaposto rimasto', /regime ordinario/.test(tx) && /contributo integrativo della cassa professionale non è soggetto a ritenuta/.test(tx) && !/\{\{/.test(tx));

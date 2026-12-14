@@ -153,6 +153,16 @@ button{ font-family:inherit; }
 .inc-azioni{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
 .btn-rosso{ color:var(--rosso); border-color:#fca5a5; }
 .btn-teal{ background:#0f766e; color:#fff; border-color:#0f766e; }
+/* rev 2: documenti firmati allegati (righe grigie: dati dell'archivio) */
+.all-box{ display:flex; flex-direction:column; gap:4px; margin-top:4px; }
+.all-riga{ display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; padding:6px 9px; background:var(--grigio); border:1px solid var(--grigiob); border-left:5px solid #0f766e; border-radius:8px; }
+.all-tipo{ font-size:12.5px; font-weight:800; color:#fff; background:#0f766e; border-radius:5px; padding:1px 7px; }
+.all-nome{ font-weight:800; font-size:14px; color:#334155; flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
+.all-info{ font-size:12.5px; color:var(--g); flex:1 1 260px; }
+.all-az{ display:flex; gap:4px; flex-wrap:wrap; }
+.inc-all{ border-top:1px dashed var(--grigiob); margin-top:10px; padding-top:6px; }
+.inc-all-tit{ font-weight:800; color:#134e4a; font-size:14.5px; }
+#modale .grp-campi{ padding:6px 0; }
 </style>
 </head>
 <body>
@@ -177,7 +187,7 @@ button{ font-family:inherit; }
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 1";
+var REV = "rev 2";
 var REV_DATA = "14dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
@@ -205,7 +215,7 @@ function sceltaTesto(k, v){ var L = SCELTE[k] || []; for (var i = 0; i < L.lengt
 
 /* ===== stato ===== */
 var S = { utente: null, ana: {}, inc: {}, orig: {}, sporche: {}, eliminati: {}, sel: null, aperto: null, cerca: "", vediArch: false,
-  caricato: false, errore: "", salvando: false };
+  caricato: false, errore: "", salvando: false, all: {}, allErr: "", allOcc: false };
 
 /* ===== utilità ===== */
 function esc(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
@@ -341,10 +351,13 @@ function erroreTesto(e){
 /* ===== lettura ===== */
 function carica(){
   S.errore = ""; S.caricato = false; render();
-  return Promise.all([db.collection(COLL_ANA).get(), db.collection(COLL).get()]).then(function(r){
+  /* rev 2: i documenti allegati si leggono a parte: se non si leggono (regole non ancora pubblicate, linea) il resto funziona e lo si dice */
+  var pAll = db.collection(COLL_ALL).get().then(function(q){ var o = {}; q.forEach(function(d){ var x = d.data() || {}; x.id = d.id; o[d.id] = x; }); return { ok: o }; }, function(e){ return { err: e }; });
+  return Promise.all([db.collection(COLL_ANA).get(), db.collection(COLL).get(), pAll]).then(function(r){
     var ana = {}, inc = {};
     r[0].forEach(function(d){ var x = d.data() || {}; x.id = d.id; ana[d.id] = x; });
     r[1].forEach(function(d){ var x = d.data() || {}; x.id = d.id; inc[d.id] = x; });
+    S.all = r[2].ok || {}; S.allErr = r[2].err ? "Non riesco a leggere i documenti allegati: " + erroreTesto(r[2].err) + "." : "";
     S.ana = ana; S.inc = inc; S.orig = JSON.parse(JSON.stringify(inc)); S.sporche = {}; S.eliminati = {}; S.caricato = true; render();
   }).catch(function(e){ S.errore = "Non riesco a leggere i dati: " + erroreTesto(e) + "."; render(); });
 }
@@ -384,7 +397,8 @@ function eliminaInc(id){
   var c = calcola(x);
   if (!window.confirm("ELIMINARE l'incarico «" + (x.oggetto || "senza oggetto") + "» di " + (nomeIntero(S.ana[x.anaId]) || x.nome || "?") +
       (x.dataAvvio ? " (dal " + x.dataAvvio + (x.dataConclusione ? " al " + x.dataConclusione : "") + ")" : "") + ", compenso massimo " + eur(c.compenso) + "?\n\n" +
-      "Si cancella dall'archivio quando premi 💾 Salva. Fino ad allora si recupera ricaricando la pagina.")) return;
+      "Si cancella dall'archivio quando premi 💾 Salva. Fino ad allora si recupera ricaricando la pagina." +
+      (allDiInc(id).length ? "\n\nI " + allDiInc(id).length + " documenti firmati allegati a questo incarico NON si cancellano: restano nella scheda della persona." : ""))) return;
   if (S.orig[id]) S.eliminati[id] = 1;
   delete S.inc[id]; delete S.sporche[id]; if (S.aperto === id) S.aperto = null;
   aggiornaBarra(); render();
@@ -524,14 +538,199 @@ function generaContratto(id){
   }).catch(function(e){ window.alert("⚠️ Contratto non generato: " + (e && e.message ? e.message : "errore") + "."); });
 }
 
+/* ===== documenti firmati allegati (rev 2) =====
+   Christian, 14/12/2026: «prepara il posto per allegare contratto per titolari di partita iva da agganciare alla loro anagrafica secondo la
+   modalità che ritieni più idonea». Scelta di Claude (dichiarata): il file sta nello STESSO archivio Firebase (Firestore), collection
+   «allegatiPiva», agganciato alla persona (anaId = scheda di Anagrafiche) e, se si sceglie, a un incarico (incaricoId). Il file è diviso in
+   pezzi da 700.000 caratteri (base64) nella sotto-collection «parti», perché un documento Firestore non supera 1 MB. Limite 10 MB a file.
+   Caricare e cancellare un documento scrivono SUBITO nell'archivio (non passano dal 💾): un file non si tiene «in sospeso» nel browser.
+   Prima i pezzi, poi la scheda: senza scheda il documento non si vede; se un pezzo non arriva si tolgono quelli già scritti.
+   All'apertura si controllano numero dei pezzi, dimensione e impronta SHA-256: se non tornano, non si consegna un file rovinato. */
+var COLL_ALL = "allegatiPiva";
+var ALL_MAX = 10 * 1024 * 1024;
+var ALL_PARTE = 700000;
+var ALL_EST = /\.(pdf|p7m|doc|docx|odt|jpg|jpeg|png)$/i;
+var ALL_ACC = ".pdf,.p7m,.doc,.docx,.odt,.jpg,.jpeg,.png";
+var ALL_TIPI = [["contratto", "contratto firmato"], ["modifica", "proroga o modifica firmata"], ["altro", "altro documento"]];
+var ALL_MIME = { pdf: "application/pdf", p7m: "application/pkcs7-mime", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  odt: "application/vnd.oasis.opendocument.text", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
+function allTipoTesto(v){ for (var i = 0; i < ALL_TIPI.length; i++) if (ALL_TIPI[i][0] === v) return ALL_TIPI[i][1]; return "documento"; }
+function pad4(n){ return ("000" + n).slice(-4); }
+function dimTxt(n){ n = Number(n) || 0; return n >= 1048576 ? numTxt(R2(n / 1048576, 1)) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+function estDi(nome){ var m = String(nome || "").match(/\.([a-z0-9]+)$/i); return m ? m[1].toLowerCase() : ""; }
+function allDi(anaId){ return Object.keys(S.all).map(function(k){ return S.all[k]; }).filter(function(a){ return a.anaId === anaId; }).sort(function(a, b){ return (b.caricato || 0) - (a.caricato || 0); }); }
+function allDiInc(incId){ return Object.keys(S.all).map(function(k){ return S.all[k]; }).filter(function(a){ return a.incaricoId === incId; }).sort(function(a, b){ return (b.caricato || 0) - (a.caricato || 0); }); }
+function incDesc(id){ var x = S.orig[id]; return x ? (x.oggetto || "incarico senza oggetto") + (x.dataAvvio ? " (dal " + x.dataAvvio + (x.dataConclusione ? " al " + x.dataConclusione : "") + ")" : "") : ""; }
+function sha256(buf){
+  try { if (!(window.crypto && window.crypto.subtle)) return Promise.resolve("");
+    return window.crypto.subtle.digest("SHA-256", buf).then(function(h){ var b = new Uint8Array(h), s = ""; for (var i = 0; i < b.length; i++) s += ("0" + b[i].toString(16)).slice(-2); return s; }, function(){ return ""; });
+  } catch (e){ return Promise.resolve(""); }
+}
+function partiRef(id){ return db.collection(COLL_ALL).doc(id).collection("parti"); }
+function nuovoIdAll(){ return "A" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase(); }
+function errAll(e){ return e && e.msg ? e.msg : (e && e.scaduto ? "il database non ha risposto (linea caduta?)" : erroreTesto(e)); }
+/* scrive pezzi + scheda; se qualcosa non arriva, toglie i pezzi già scritti. Torna la scheda scritta. */
+function scriviAllegato(m, b64, avanz){
+  var n = Math.max(1, Math.ceil(b64.length / ALL_PARTE)), i = 0;
+  m.parti = n;
+  var una = function(){
+    if (i >= n) return Promise.resolve();
+    var k = i; i++; if (avanz) avanz(k + 1, n);
+    return attesaMax(partiRef(m.id).doc(pad4(k)).set({ i: k, b64: b64.slice(k * ALL_PARTE, (k + 1) * ALL_PARTE) }), 30000).then(una);
+  };
+  return una().then(function(){ return attesaMax(db.collection(COLL_ALL).doc(m.id).set(m), 20000); }).then(function(){ return m; }, function(e){
+    var b = db.batch(); for (var k = 0; k < n; k++) b["delete"](partiRef(m.id).doc(pad4(k)));
+    return attesaMax(b.commit(), 15000).then(function(){ e = e || {}; e.pulito = true; throw e; }, function(){ e = e || {}; e.pulito = false; throw e; });
+  });
+}
+function leggiAllegato(id){
+  var m = S.all[id];
+  if (!m) return Promise.reject({ msg: "il documento non c'è più nell'elenco" });
+  return attesaMax(partiRef(id).get(), 30000).then(function(q){
+    var P = []; q.forEach(function(d){ P.push(d.data() || {}); });
+    P.sort(function(a, b){ return a.i - b.i; });
+    if (P.length !== m.parti) throw { msg: "mancano dei pezzi del file (" + P.length + " su " + m.parti + ")" };
+    for (var j = 0; j < P.length; j++) if (P[j].i !== j || typeof P[j].b64 !== "string") throw { msg: "il pezzo n. " + (j + 1) + " del file è rovinato" };
+    var b64 = P.map(function(p){ return p.b64; }).join(""), buf;
+    try { buf = b642ab(b64); } catch (e){ throw { msg: "il file nell'archivio non si legge" }; }
+    if (buf.byteLength !== m.byte) throw { msg: "la dimensione non torna (" + buf.byteLength + " byte invece di " + m.byte + ")" };
+    return sha256(buf).then(function(h){ if (m.sha256 && h && h !== m.sha256) throw { msg: "l'impronta di controllo non torna: il file non è quello caricato" }; return { buf: buf, b64: b64 }; });
+  });
+}
+function allega(anaId, incId){
+  if (S.allOcc) return;
+  if (S.allErr){ window.alert("⚠️ " + S.allErr + "\n\nFinché i documenti non si leggono, non si può allegare niente."); return; }
+  scegliFile(function(f){
+    if (!ALL_EST.test(f.name)){ window.alert("⚠️ «" + f.name + "»: si allegano solo PDF (anche firmati digitalmente .p7m), Word (.doc, .docx, .odt) o foto (.jpg, .png)."); return; }
+    if (!f.size){ window.alert("⚠️ Il file «" + f.name + "» è vuoto: non lo allego."); return; }
+    if (f.size > ALL_MAX){ window.alert("⚠️ Il file «" + f.name + "» è di " + dimTxt(f.size) + ": il massimo è 10 MB. Riducilo (per esempio scansione in bianco e nero, 150-200 dpi) e riprova."); return; }
+    var r = new FileReader();
+    r.onload = function(){ moduloAllegato({ nuovo: true, anaId: anaId, incId: incId || "", nomeFile: f.name, byte: f.size, mime: f.type, buf: r.result }); };
+    r.onerror = function(){ window.alert("⚠️ Il file «" + f.name + "» non si legge dal computer. Non ho allegato niente."); };
+    r.readAsArrayBuffer(f);
+  }, ALL_ACC);
+}
+function opzioniInc(anaId, sel){
+  var L = Object.keys(S.orig).map(function(k){ return S.orig[k]; }).filter(function(x){ return x.anaId === anaId; }).sort(function(a, b){ return dataNum(b.dataAvvio) - dataNum(a.dataAvvio); });
+  var h = '<option value="">— nessun incarico in particolare —</option>';
+  L.forEach(function(x){ h += '<option value="' + esc(x.id) + '"' + (sel === x.id ? " selected" : "") + '>' + esc(incDesc(x.id)) + '</option>'; });
+  if (sel && !S.orig[sel]) h += '<option value="' + esc(sel) + '" selected>(incarico eliminato)</option>';
+  return h;
+}
+function moduloAllegato(o){
+  var a = S.ana[o.anaId] || {}, m = o.meta || {};
+  var nonSalvati = Object.keys(S.inc).some(function(k){ return S.inc[k].anaId === o.anaId && !S.orig[k]; });
+  var tipo = m.tipo || "contratto", inc = o.nuovo ? o.incId : (m.incaricoId || "");
+  apriModale('<div class="mod-tit">' + (o.nuovo ? "📎 Allega un documento firmato" : "✎ Dati del documento allegato") + '</div>' +
+    '<p class="mod-txt">Persona: <b>' + esc(nomeIntero(a) || m.nome || "") + '</b> · file <b>' + esc(o.nuovo ? o.nomeFile : m.nomeFile) + '</b> (' + dimTxt(o.nuovo ? o.byte : m.byte) + ')</p>' +
+    '<div class="grp-campi">' +
+    '<label class="fld"><span>Che documento è</span><select id="allTipo">' + ALL_TIPI.map(function(t){ return '<option value="' + t[0] + '"' + (t[0] === tipo ? " selected" : "") + '>' + esc(t[1]) + '</option>'; }).join("") + '</select></label>' +
+    '<label class="fld"><span>Incarico a cui si riferisce</span><select id="allInc">' + opzioniInc(o.anaId, inc) + '</select></label>' +
+    '<label class="fld fld-largo"><span>Note (facoltative, max 200 caratteri)</span><input id="allNote" maxlength="200" autocomplete="off" value="' + esc(m.note || "") + '"></label></div>' +
+    (nonSalvati ? '<p class="mod-txt">Gli incarichi non ancora salvati col 💾 non compaiono qui: salvali e poi aggancia il documento con «✎ Dati».</p>' : '') +
+    (o.nuovo ? '<p class="mod-txt">Il documento va <b>subito</b> nell\'archivio (non serve il 💾).</p>' : '') +
+    '<div id="allStato" class="mod-txt"></div><div class="mod-azioni"><button class="btn" id="allAnn">Annulla</button><button class="btn btn-verde" id="allOk">' + (o.nuovo ? "⬆ Carica nell'archivio" : "💾 Salva i dati") + '</button></div>');
+  document.getElementById("allAnn").onclick = function(){ if (!S.allOcc) chiudiModale(); };
+  document.getElementById("allOk").onclick = function(){
+    if (S.allOcc) return;
+    var bt = this, st = document.getElementById("allStato");
+    var dati = { tipo: document.getElementById("allTipo").value, incaricoId: document.getElementById("allInc").value, note: document.getElementById("allNote").value.replace(/^\s+|\s+$/g, "").slice(0, 200) };
+    dati.incaricoDesc = dati.incaricoId ? (incDesc(dati.incaricoId) || m.incaricoDesc || "") : "";
+    S.allOcc = true; bt.disabled = true;
+    if (o.nuovo){
+      st.textContent = "Preparo il file…";
+      sha256(o.buf).then(function(h){
+        var est = estDi(o.nomeFile);
+        var meta = { id: nuovoIdAll(), anaId: o.anaId, nome: nomeIntero(a), incaricoId: dati.incaricoId, incaricoDesc: dati.incaricoDesc, tipo: dati.tipo, note: dati.note,
+          nomeFile: o.nomeFile, mime: ALL_MIME[est] || o.mime || "application/octet-stream", byte: o.byte, sha256: h, caricato: Date.now(), da: (S.utente && S.utente.email) || "", parti: 0 };
+        return scriviAllegato(meta, ab2b64(o.buf), function(k, n){ st.textContent = "Carico nell'archivio… pezzo " + k + " di " + n; });
+      }).then(function(meta){
+        S.all[meta.id] = meta; S.allOcc = false; chiudiModale(); render();
+        toast("✓ Documento allegato nell'archivio: " + meta.nomeFile, "#15803d");
+      }).catch(function(e){
+        S.allOcc = false; bt.disabled = false; st.textContent = "";
+        window.alert("⚠️ Documento NON allegato: " + errAll(e) + ".\n\n" + (e && e.pulito === false ? "Potrebbero essere rimasti nell'archivio dei pezzi senza scheda: non si vedono e non danno fastidio." : "Nell'archivio non è rimasto niente a metà.") + " Riprova quando la linea è buona.");
+      });
+    } else {
+      dati.modificato = Date.now();
+      attesaMax(db.collection(COLL_ALL).doc(m.id).update(dati), 15000).then(function(){
+        Object.keys(dati).forEach(function(k){ m[k] = dati[k]; }); S.allOcc = false; chiudiModale(); render(); toast("✓ Dati del documento salvati.", "#15803d");
+      }).catch(function(e){ S.allOcc = false; bt.disabled = false; window.alert("⚠️ Dati del documento NON salvati: " + errAll(e) + "."); });
+    }
+  };
+}
+function apriAllegato(id, soloScarica){
+  var m = S.all[id]; if (!m || S.allOcc) return;
+  var vedi = !soloScarica && /^(application\/pdf|image\/)/.test(m.mime || ""), w = null;
+  if (vedi){ try { w = window.open("", "_blank"); } catch (e){ w = null; } }
+  S.allOcc = true; toast("Leggo «" + m.nomeFile + "» dall'archivio…");
+  leggiAllegato(id).then(function(r){
+    S.allOcc = false;
+    var blob = new Blob([r.buf], { type: m.mime || "application/octet-stream" });
+    if (w){ var u = URL.createObjectURL(blob); try { w.location.href = u; } catch (e){ scarica(blob, m.nomeFile); } setTimeout(function(){ try { URL.revokeObjectURL(u); } catch (e){} }, 60000); toast("✓ Aperto: " + m.nomeFile, "#15803d"); }
+    else { scarica(blob, m.nomeFile); toast("✓ Scaricato: " + m.nomeFile, "#15803d"); }
+  }).catch(function(e){ S.allOcc = false; if (w) try { w.close(); } catch (x){} window.alert("⚠️ Non riesco ad aprire «" + m.nomeFile + "»: " + errAll(e) + "."); });
+}
+function eliminaAllegato(id){
+  var m = S.all[id]; if (!m || S.allOcc) return;
+  if (!window.confirm("ELIMINARE il documento «" + m.nomeFile + "» (" + allTipoTesto(m.tipo) + ", " + dimTxt(m.byte) + ", allegato il " + quando(m.caricato) + ") di " + (nomeIntero(S.ana[m.anaId]) || m.nome || "?") + "?\n\n" +
+    "Si cancella SUBITO dall'archivio (non serve il 💾) e non si recupera, se non da un 📥 Backup fatto prima con i documenti dentro.")) return;
+  S.allOcc = true;
+  var b = db.batch(); b["delete"](db.collection(COLL_ALL).doc(id)); for (var k = 0; k < (m.parti || 0); k++) b["delete"](partiRef(id).doc(pad4(k)));
+  attesaMax(b.commit(), 15000).then(function(){ delete S.all[id]; S.allOcc = false; render(); toast("Documento eliminato: " + m.nomeFile, "#134e4a"); })
+    .catch(function(e){ S.allOcc = false; window.alert("⚠️ Documento NON eliminato: " + errAll(e) + ". È ancora nell'archivio."); });
+}
+function htmlAllegato(m, conInc){
+  var inc = m.incaricoId ? (S.orig[m.incaricoId] ? incDesc(m.incaricoId) : (m.incaricoDesc ? m.incaricoDesc + " — incarico eliminato" : "incarico eliminato")) : "";
+  var vedi = /^(application\/pdf|image\/)/.test(m.mime || "");
+  return '<div class="all-riga"><span class="all-tipo">' + esc(allTipoTesto(m.tipo)) + '</span><span class="all-nome">📄 ' + esc(m.nomeFile) + '</span>' +
+    '<span class="all-info">' + dimTxt(m.byte) + ' · allegato il ' + esc(quando(m.caricato)) + (conInc ? ' · ' + (inc ? 'incarico: ' + esc(inc) : 'nessun incarico in particolare') : '') + (m.note ? ' · ' + esc(m.note) : '') + '</span>' +
+    '<span class="all-az">' + (vedi ? '<button class="btn btn-mini" data-allapri="' + esc(m.id) + '">👁 Apri</button>' : '') + '<button class="btn btn-mini" data-allscarica="' + esc(m.id) + '">⬇ Scarica</button>' +
+    '<button class="btn btn-mini" data-alldati="' + esc(m.id) + '">✎ Dati</button><button class="btn btn-mini btn-rosso" data-allelimina="' + esc(m.id) + '">🗑</button></span></div>';
+}
+function htmlAllegatiPersona(a){
+  var L = allDi(a.id);
+  var h = '<div class="inc-testa"><h2>📎 Documenti firmati (' + L.length + ')</h2><button class="btn btn-teal" data-allega="' + esc(a.id) + '" data-allinc="">📎 Allega contratto firmato</button></div>';
+  if (S.allErr) return h + '<div class="avv avv-rosso">' + esc(S.allErr) + '</div>';
+  h += '<div class="nota-ana">PDF (anche firmato digitalmente .p7m), Word o foto, fino a 10 MB. Restano nell\'archivio agganciati a questa persona e, se lo scegli, a un suo incarico. Si allegano e si cancellano subito (non serve il 💾).</div>';
+  if (!L.length) return h + '<div class="vuota">Nessun documento allegato.</div>';
+  return h + '<div class="all-box">' + L.map(function(m){ return htmlAllegato(m, true); }).join("") + '</div>';
+}
+function htmlAllegatiInc(x){
+  var L = allDiInc(x.id);
+  var h = '<div class="inc-all"><div class="inc-all-tit">📎 Documenti firmati di questo incarico (' + L.length + ')</div>';
+  if (S.allErr) return h + '<div class="avv avv-rosso">' + esc(S.allErr) + '</div></div>';
+  if (!S.orig[x.id]) return h + '<div class="nota-ana">Salva prima l\'incarico col 💾, poi potrai allegare qui il contratto firmato.</div></div>';
+  h += L.length ? '<div class="all-box">' + L.map(function(m){ return htmlAllegato(m, false); }).join("") + '</div>' : '';
+  return h + '<div class="inc-azioni"><button class="btn btn-teal" data-allega="' + esc(x.anaId) + '" data-allinc="' + esc(x.id) + '">📎 Allega contratto firmato a questo incarico</button></div></div>';
+}
+
 /* ===== backup e ripristino ===== */
 function backup(){
+  if (S.allOcc) return;
   if (Object.keys(S.sporche).length || Object.keys(S.eliminati).length){ if (!window.confirm("Ci sono modifiche non salvate: il backup prende l'ARCHIVIO (com'era all'ultimo 💾), non quello che vedi a video. Continuo?")) return; }
   var dati = Object.keys(S.orig).sort().map(function(k){ return pulisci(S.orig[k]); });
   var m = modLeggi();
-  var o = { __app: "Titolari P.IVA", __schema: SCHEMA, __rev: REV, __creato: new Date().toISOString(), incarichi: dati, modello: m ? { nome: m.nome, b64: m.b64 } : null };
-  scarica(new Blob([JSON.stringify(o, null, 1)], { type: "application/json" }), nomeFile("Backup Titolari P.IVA", "json"));
-  toast("✓ Backup scaricato: " + dati.length + " incarichi" + (m ? " e il modello Word." : "."), "#15803d");
+  var fai = function(allegati){
+    var o = { __app: "Titolari P.IVA", __schema: SCHEMA, __rev: REV, __creato: new Date().toISOString(), incarichi: dati, modello: m ? { nome: m.nome, b64: m.b64 } : null };
+    if (allegati) o.allegati = allegati;   /* rev 2: campo facoltativo, lo schema resta 1 */
+    scarica(new Blob([JSON.stringify(o, null, 1)], { type: "application/json" }), nomeFile("Backup Titolari P.IVA", "json"));
+    toast("✓ Backup scaricato: " + dati.length + " incarichi" + (allegati ? ", " + allegati.length + " documenti firmati" : "") + (m ? " e il modello Word." : "."), "#15803d");
+  };
+  /* rev 2: i documenti firmati entrano nel backup se lo si sceglie (il file diventa più grande) */
+  if (S.allErr){ if (window.confirm("⚠️ " + S.allErr + "\n\nIl backup NON comprenderà i documenti firmati allegati. Continuo?")) fai(null); return; }
+  var ids = Object.keys(S.all).sort();
+  if (!ids.length){ fai(null); return; }
+  var tot = 0; ids.forEach(function(k){ tot += Number(S.all[k].byte) || 0; });
+  if (!window.confirm("Metto nel backup anche i " + ids.length + " documenti firmati allegati (" + dimTxt(tot) + ")? Il file sarà più grande.\n\nOK = sì · Annulla = solo incarichi e modello Word (i documenti restano comunque nell'archivio)")){ fai(null); return; }
+  var out = [], i = 0; S.allOcc = true;
+  var prossimo = function(){
+    if (i >= ids.length){ S.allOcc = false; fai(out); return; }
+    var id = ids[i++]; toast("Preparo il backup… documento " + i + " di " + ids.length);
+    leggiAllegato(id).then(function(r){ var c = JSON.parse(JSON.stringify(S.all[id])); c.b64 = r.b64; out.push(c); prossimo(); })
+      .catch(function(e){ S.allOcc = false; window.alert("⚠️ Backup NON scaricato: non riesco a leggere il documento «" + S.all[id].nomeFile + "» (" + errAll(e) + ").\n\nRiprova, oppure fai il backup senza i documenti (rispondi Annulla alla domanda)."); });
+  };
+  prossimo();
 }
 function controllaBackup(o){
   var mot = [];
@@ -547,23 +746,50 @@ function controllaBackup(o){
     if (typeof x.anaId !== "string" || !x.anaId) mot.push("l'incarico n. " + (i + 1) + " non dice di quale persona è");
   });
   if (o.modello != null && (typeof o.modello !== "object" || typeof o.modello.b64 !== "string")) mot.push("il modello Word dentro il file è rovinato");
+  if (o.allegati != null){   /* rev 2 */
+    if (!Array.isArray(o.allegati)) mot.push("l'elenco dei documenti firmati è rovinato");
+    else o.allegati.forEach(function(y, i){
+      if (mot.length > 6) return;
+      var n = "il documento firmato n. " + (i + 1);
+      if (!y || typeof y !== "object" || typeof y.id !== "string" || !/^A[0-9A-Z]+$/.test(y.id)){ mot.push(n + " non ha un identificativo valido"); return; }
+      if (typeof y.anaId !== "string" || !y.anaId){ mot.push(n + " non dice di quale persona è"); return; }
+      if (typeof y.nomeFile !== "string" || !y.nomeFile){ mot.push(n + " non ha il nome del file"); return; }
+      if (typeof y.b64 !== "string" || !y.b64){ mot.push(n + " («" + y.nomeFile + "») è vuoto"); return; }
+      try { if (atob(y.b64).length !== y.byte) mot.push(n + " («" + y.nomeFile + "») non torna con la sua dimensione"); } catch (e){ mot.push(n + " («" + y.nomeFile + "») non si legge"); }
+    });
+  }
   return mot;
 }
 function ripristina(file){
+  if (S.allOcc) return;
   var r = new FileReader();
   r.onload = function(){
     var o; try { o = JSON.parse(r.result); } catch (e){ window.alert("⚠️ Il file non è un JSON leggibile. NON ho toccato niente."); return; }
     var mot = controllaBackup(o);
     if (mot.length){ window.alert("⚠️ Backup rifiutato:\n\n• " + mot.join("\n• ") + "\n\nNON ho toccato niente: l'archivio è rimasto com'era."); return; }
-    var n = o.incarichi.length;
-    if (!window.confirm("Ripristino del backup del " + (o.__creato ? quando(Date.parse(o.__creato)) : "?") + ": " + n + " incarichi" + (o.modello ? " e il modello Word «" + o.modello.nome + "»" : "") + ".\n\nGli incarichi del file RISCRIVONO quelli con lo stesso identificativo; quelli che nel file non ci sono restano dove sono (il ripristino non cancella niente).\n\nContinuo?")) return;
+    var n = o.incarichi.length, AL = Array.isArray(o.allegati) ? o.allegati : [];
+    var nuovi = AL.filter(function(y){ return !S.all[y.id]; });
+    if (AL.length && S.allErr){ window.alert("⚠️ Nel backup ci sono " + AL.length + " documenti firmati, ma adesso " + S.allErr.charAt(0).toLowerCase() + S.allErr.slice(1) + " NON ho toccato niente: riprova quando i documenti si leggono."); return; }
+    if (!window.confirm("Ripristino del backup del " + (o.__creato ? quando(Date.parse(o.__creato)) : "?") + ": " + n + " incarichi" + (o.modello ? " e il modello Word «" + o.modello.nome + "»" : "") +
+      (AL.length ? " e " + AL.length + " documenti firmati (" + nuovi.length + " da rimettere; quelli già presenti nell'archivio restano come sono)" : "") + ".\n\nGli incarichi del file RISCRIVONO quelli con lo stesso identificativo; quelli che nel file non ci sono restano dove sono (il ripristino non cancella niente).\n\nContinuo?")) return;
     if (!window.confirm("Ultimo controllo: hai fatto un 📥 Backup di ADESSO? È l'unico modo per tornare indietro.\n\nRipristino?")) return;
     var b = db.batch(); o.incarichi.forEach(function(x){ b.set(db.collection(COLL).doc(x.id), pulisci(x)); });
+    S.allOcc = true;
     attesaMax(b.commit(), 15000).then(function(){
       var msg = "✓ Ripristinati " + n + " incarichi.";
       if (o.modello){ if (modScrivi({ nome: o.modello.nome, b64: o.modello.b64, quando: Date.now() })) msg += " Rimesso anche il modello Word."; else msg += " ⚠️ Il modello Word NON si è potuto rimettere (spazio del browser)."; }
-      window.alert(msg + " Rileggo l'archivio."); carica();
-    }).catch(function(e){ window.alert("⚠️ Ripristino NON riuscito: " + (e && e.scaduto ? "il database non ha risposto" : erroreTesto(e)) + ". L'archivio può essere rimasto com'era: rileggilo e controlla."); carica(); });
+      var fatti = 0, i = 0;
+      var prossimo = function(){
+        if (i >= nuovi.length){ S.allOcc = false; if (nuovi.length) msg += " Rimessi " + fatti + " documenti firmati."; window.alert(msg + " Rileggo l'archivio."); carica(); return; }
+        var y = nuovi[i++], meta = JSON.parse(JSON.stringify(y)), b64 = meta.b64; delete meta.b64;
+        toast("Rimetto i documenti firmati… " + i + " di " + nuovi.length);
+        scriviAllegato(meta, b64).then(function(){ fatti++; prossimo(); }).catch(function(e){
+          S.allOcc = false;
+          window.alert(msg + "\n\n⚠️ Documenti firmati: rimessi " + fatti + " su " + nuovi.length + "; «" + y.nomeFile + "» NON è entrato (" + errAll(e) + "). Ripristino FINITO A METÀ per i documenti: ripeti il ripristino quando la linea è buona (quelli già rimessi non si duplicano)."); carica();
+        });
+      };
+      prossimo();
+    }).catch(function(e){ S.allOcc = false; window.alert("⚠️ Ripristino NON riuscito: " + (e && e.scaduto ? "il database non ha risposto" : erroreTesto(e)) + ". L'archivio può essere rimasto com'era: rileggilo e controlla."); carica(); });
   };
   r.readAsText(file);
 }
@@ -703,6 +929,7 @@ function htmlScheda(a){
   h += '<div class="inc-testa"><h2>Incarichi (' + lista.length + ')</h2><button class="btn btn-teal" id="btnNuovoInc">➕ Nuovo incarico</button></div>';
   if (!lista.length) h += '<div class="vuota">Nessun incarico. Premi <b>➕ Nuovo incarico</b>.</div>';
   lista.forEach(function(x){ h += htmlIncarico(x); });
+  h += htmlAllegatiPersona(a);
   return h;
 }
 function campoInc(x, f){
@@ -734,7 +961,7 @@ function htmlIncarico(x){
   var c = calcola(x), aperto = S.aperto === x.id;
   var h = '<div class="inc' + (aperto ? " aperto" : "") + '" data-incid="' + esc(x.id) + '"><div class="inc-riga" data-apri="' + esc(x.id) + '">' +
     '<span class="inc-ogg">' + (aperto ? "▾ " : "▸ ") + (esc(x.oggetto) || "<i>(incarico senza oggetto)</i>") + (S.sporche[x.id] ? ' <span class="pall" title="Modifiche non salvate">●</span>' : '') + '</span>' +
-    '<span class="inc-info">' + esc((x.dataAvvio || "?") + " → " + (x.dataConclusione || "?")) + ' · ' + (c.orario ? "orario" : "a corpo") + ' · ' + (x.regime === "ord" ? "ordinario" : "forfettario") + '</span>' +
+    '<span class="inc-info">' + esc((x.dataAvvio || "?") + " → " + (x.dataConclusione || "?")) + ' · ' + (c.orario ? "orario" : "a corpo") + ' · ' + (x.regime === "ord" ? "ordinario" : "forfettario") + (allDiInc(x.id).length ? ' · 📎 ' + allDiInc(x.id).length : '') + '</span>' +
     '<span class="inc-imp">' + eur(c.compenso) + '</span></div>';
   if (!aperto) return h + '</div>';
   h += '<div class="inc-corpo">';
@@ -751,6 +978,7 @@ function htmlIncarico(x){
   h += '<div class="inc-azioni"><button class="btn btn-verde" data-genera="' + esc(x.id) + '">📄 Genera contratto</button>' +
     '<button class="btn btn-rosso" data-elimina="' + esc(x.id) + '">🗑 Elimina incarico</button>' +
     (S.sporche[x.id] ? '<button class="btn" data-annulla="' + esc(x.id) + '">↶ Annulla le modifiche</button>' : '') + '</div>';
+  h += htmlAllegatiInc(x);
   h += '<div class="mod-box">' + (m ? 'Modello Word: «' + esc(m.nome) + '» (in questo browser).' : 'Nessun modello Word in questo browser: si carica col pulsante «📎 Modello Word».') + '</div>';
   return h + '</div></div>';
 }
@@ -821,6 +1049,11 @@ function legaApp(){
       if (t.getAttribute("data-genera")){ generaContratto(t.getAttribute("data-genera")); return; }
       if (t.getAttribute("data-elimina")){ eliminaInc(t.getAttribute("data-elimina")); return; }
       if (t.getAttribute("data-annulla")){ annullaInc(t.getAttribute("data-annulla")); return; }
+      if (t.getAttribute("data-allega") !== null){ allega(t.getAttribute("data-allega"), t.getAttribute("data-allinc")); return; }
+      if (t.getAttribute("data-allapri")){ apriAllegato(t.getAttribute("data-allapri"), false); return; }
+      if (t.getAttribute("data-allscarica")){ apriAllegato(t.getAttribute("data-allscarica"), true); return; }
+      if (t.getAttribute("data-alldati")){ var md = S.all[t.getAttribute("data-alldati")]; if (md) moduloAllegato({ nuovo: false, anaId: md.anaId, meta: md }); return; }
+      if (t.getAttribute("data-allelimina")){ eliminaAllegato(t.getAttribute("data-allelimina")); return; }
       if (ap){ var id = ap.getAttribute("data-apri"); S.aperto = S.aperto === id ? null : id; render(); }
     };
     sch.oninput = function(e){
@@ -850,7 +1083,7 @@ window.addEventListener("beforeunload", function(e){ if (Object.keys(S.sporche).
 if (fbOk){
   auth.onAuthStateChanged(function(u){
     S.utente = u ? { uid: u.uid, email: u.email } : null;
-    S.ana = {}; S.inc = {}; S.orig = {}; S.sporche = {}; S.eliminati = {}; S.sel = null; S.aperto = null; S.caricato = false;
+    S.ana = {}; S.inc = {}; S.orig = {}; S.sporche = {}; S.eliminati = {}; S.sel = null; S.aperto = null; S.caricato = false; S.all = {}; S.allErr = ""; S.allOcc = false;
     render();
     if (u && u.email === ADMIN_MAIL) carica();
   });

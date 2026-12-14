@@ -7,7 +7,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - **Unico file pubblicato**: `index.html`, **JavaScript vanilla (ES5)**. Si rifà con `bash build.sh` da `testa.html` (stile e struttura) +
   `corpo.js` (logica). **Non modificare `index.html` a mano.** `build.sh` mette la configurazione Firebase, controlla la sintassi
   (`node --check`) e copia la pagina nel banco comune (`/tpiva/`).
-- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
+- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 2 · 14dic26 — sul ramo di lavoro, da approvare** (su `main` la rev 1). Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
   repository **`spazioireos/titolari-p.iva`**, col punto, l'ha creato Christian il 14/12/2026). Indirizzo: https://spazioireos.github.io/titolari-p.iva/ Pages
   attivo da `main` (verificato il 14/12/2026: la pagina risponde). Il pulsante della pagina integrata (rev 13) punta qui.
 - **Dati**: Firebase progetto `spazio-ireos-foglio-ore` (lo stesso di Fogli ore, Dipendenti e Anagrafiche).
@@ -19,6 +19,23 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
   - **Regole**: `regole-firestore/regole-14dic26.rules` nel repository di **Fogli ore** = quelle pubblicate il 03/12 + `incarichiPiva` solo per
     l'amministratore `spazioireos@gmail.com`. ✅ **PUBBLICATE da Christian in console il 14/12/2026** (sua conferma in chat: «Pubblicate»; testo in console non riletto da Claude).
   - **Modello Word**: nel browser (`localStorage` «spazioireos_piva_modello»), dentro il backup JSON. Nel repository **nessun modello e nessun dato vero**.
+- 📎 **rev 2 (14/12/2026, Christian: «prepara il posto per allegare contratto per titolari di partita iva da agganciare alla loro anagrafica secondo la
+  modalità che ritieni più idonea»)**: **documenti firmati allegati**. Scelta di Claude, dichiarata: nello **stesso archivio Firestore**, collection
+  **`allegatiPiva`** (scheda: `id` `A…`, `anaId` = scheda di Anagrafiche, `nome`, `incaricoId` facoltativo, `incaricoDesc`, `tipo` `contratto` | `modifica` |
+  `altro`, `note` ≤ 200, `nomeFile`, `mime`, `byte`, `sha256`, `caricato`, `da`, `parti`, `modificato`) e il file in pezzi da 700.000 caratteri base64 nella
+  sotto-collection **`allegatiPiva/{id}/parti/{0000…}`** (`i`, `b64`), perché un documento Firestore non supera 1 MB. PDF (anche .p7m), .doc/.docx/.odt,
+  .jpg/.png, **fino a 10 MB**. Nella scheda della persona il riquadro «📎 Documenti firmati (N)» con «📎 Allega contratto firmato»; in ogni incarico aperto
+  «📎 Documenti firmati di questo incarico» con «📎 Allega contratto firmato a questo incarico» (solo se l'incarico è già salvato) e «📎 N» nella sua riga.
+  Righe grigie (dati dell'archivio) con «👁 Apri» (PDF e foto), «⬇ Scarica», «✎ Dati» (tipo, incarico, note), «🗑» con conferma. ⚠️ **Caricare, cambiare
+  i dati e cancellare scrivono SUBITO** (non passano dal 💾: un file non si tiene in sospeso nel browser; lo dicono il riquadro e il modulo). Prima i
+  pezzi, poi la scheda: se qualcosa non arriva si tolgono i pezzi già scritti. All'apertura si controllano pezzi, dimensione e SHA-256. Eliminando un
+  incarico i suoi documenti **restano** nella scheda della persona («incarico eliminato»). Se i documenti non si leggono (regole non pubblicate, linea)
+  il resto funziona e c'è un avviso rosso. **Backup**: chiede se mettere dentro anche i documenti (campo facoltativo `allegati`, schema ancora 1);
+  **ripristino**: li controlla (dimensione) e rimette solo quelli che mancano. ⚠️ **Regole**: `regole-firestore/regole-14dic26b.rules` nel repository di
+  Fogli ore = le 14dic26 + `allegatiPiva` e `allegatiPiva/{id}/parti` solo per l'amministrazione: **DA PUBBLICARE in console** (senza, i documenti non si
+  leggono né si scrivono). Prove emulatore: `test-anagrafiche.mjs` **30/0** (10 nuove D01…D10), `test-regole.mjs` **60/60**. ⚠️ Diciture nuove, scritte da
+  Claude: riquadri, pulsanti, modulo, avvisi e domande. ⚠️ Limiti: spazio Firestore (1 GB gratuito); un documento caricato a linea caduta può lasciare
+  pezzi senza scheda se cade anche la pulizia (non si vedono). **Provato**: `collaudo/tp-rev2.cjs` **37/0**, `tp-rev1.cjs` **32/0**.
 - **Regole fiscali (approvate da Christian il 14/12/2026)**, funzione `calcola`:
   - compenso = tariffa × tetto di ore (orario) oppure importo a corpo; rivalsa = compenso × 4% (INPS) o × % della cassa; imponibile = compenso + rivalsa;
   - **forfettario**: niente IVA e niente ritenuta; bollo da 2 € sopra 77,47 € **detto in nota, non sommato**;
@@ -31,7 +48,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
   A4 del §10.9, ExcelJS caricata al clic), «📥 Backup» (`__app`, `__schema` = 1, incarichi e modello) e «📂 Ripristina backup» (prima controlla, due
   conferme, non cancella niente).
 - ⚠️ **Diciture tutte nuove, scritte da Claude** (rev 1): titoli, etichette, avvisi, la clausola fiscale del contratto (`clausolaFiscale`) e le note.
-- **Collaudo**: `collaudo/tp-rev1.cjs` (dati inventati, banco comune con finta Firebase sulla porta 8340: prima
+- **Collaudo**: `collaudo/tp-rev2.cjs` (documenti allegati, 37/0) e `collaudo/tp-rev1.cjs` (dati inventati, banco comune con finta Firebase sulla porta 8340: prima
   `bash ../rendicontazione-usoint/collaudo/comune/prepara-comune.sh 8340`, che legge questa cartella `titolari-p.iva`, poi `bash build.sh`). **32/0** il 14/12/2026.
   ⚠️ Non provati: Firebase vero, il modello Word vero di Christian, l'apertura del .docx in Word.
 
