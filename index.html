@@ -187,7 +187,7 @@ button{ font-family:inherit; }
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 4";
+var REV = "rev 5";
 var REV_DATA = "14dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
@@ -200,7 +200,7 @@ var F_INC = [
   ["oggetto", "Oggetto dell'incarico", "area"], ["qualifica", "Qualifica / ruolo", "testo"],
   ["ambito", "Ambito (scuola, servizio…)", "testo"], ["struttura", "Struttura", "testo"], ["luogo", "Comune e indirizzo", "testo"],
   ["dataContratto", "Data del contratto", "data"], ["dataAvvio", "Data di avvio", "data"], ["dataConclusione", "Data di conclusione", "data"],
-  ["tipoComp", "Compenso", "scelta"], ["tariffa", "Tariffa oraria €", "num"], ["monteOre", "Tetto di ore", "num"], ["importoCorpo", "Importo a corpo €", "num"],
+  ["tipoComp", "Compenso", "scelta"], ["tariffa", "Tariffa oraria €", "num"], ["monteOre", "Massimale di ore (vuoto = non determinato)", "num"], ["importoCorpo", "Importo a corpo €", "num"],
   ["regime", "Regime fiscale", "scelta"], ["rivalsa", "Rivalsa / cassa", "scelta"], ["cassaNome", "Nome della cassa professionale", "testo"], ["cassaPct", "Contributo della cassa %", "num"],
   ["note", "Note", "area"],
   /* rev 3: campi della lettera d'incarico di Christian (mappa «contratto_piva_mappa_campi», 14/12/2026) */
@@ -225,7 +225,7 @@ function conDefault(x){ Object.keys(DEF_INC).forEach(function(k){ if (x[k] === u
 var COOP = { COOP_RAGIONE_SOCIALE: "SPAZIO IREOS SOC. COOP. SOCIALE", COOP_SEDE_LEGALE: "V. L. Temolo n. 4 – 20126 Milano", COOP_PIVA: "06314390961",
   COOP_LEGALE_RAPPRESENTANTE: "Christian Canonica", COOP_LR_CF: "CNNCRS74E22F205W", COOP_EMAIL: "spazioireos@gmail.com", COOP_TELEFONO: "02 87178170" };
 var SCELTE = {
-  tipoComp: [["ora", "orario (€/ora con tetto di ore)"], ["corpo", "a corpo (importo fisso)"]],
+  tipoComp: [["ora", "orario (€/ora)"], ["corpo", "a corpo (importo fisso)"]],
   regime: [["forf", "forfettario"], ["ord", "ordinario"]],
   rivalsa: [["no", "nessuna"], ["inps", "rivalsa INPS 4%"], ["cassa", "cassa professionale"]],
   rimborso: [["no", "non previsto"], ["si", "previsto"]],
@@ -341,7 +341,7 @@ function avvisiInc(x){
   var w = [];
   if (!String(x.oggetto || "").trim()) w.push("manca l'oggetto dell'incarico");
   if (!x.dataAvvio || !x.dataConclusione) w.push("mancano le date di avvio o di conclusione");
-  if (x.tipoComp !== "corpo" && !(Number(x.tariffa) > 0 && Number(x.monteOre) > 0)) w.push("mancano la tariffa oraria o il tetto di ore");
+  if (x.tipoComp !== "corpo" && !(Number(x.tariffa) > 0)) w.push("manca la tariffa oraria");   /* rev 5: il massimale di ore può restare non determinato */
   if (x.tipoComp === "corpo" && !(Number(x.importoCorpo) > 0)) w.push("manca l'importo a corpo");
   if (x.rivalsa === "cassa" && !(Number(x.cassaPct) > 0)) w.push("manca la percentuale del contributo della cassa");
   /* rev 3: regole di coerenza della mappa dei campi */
@@ -548,7 +548,7 @@ function mappaSegn(x){
     /* rev 4: «il 5 marzo» / «l'8 agosto», «dal 12 ottobre» / «dall'11 …» */
     DATA_NASCITA_CON_ARTICOLO: a.dataNascita ? conArticolo(a.dataNascita, "il") : "", DATA_AVVIO_CON_ARTICOLO: x.dataAvvio ? conArticolo(x.dataAvvio, "dal") : "",
     DATA_CONTRATTO_CON_ARTICOLO: x.dataContratto ? conArticolo(x.dataContratto, "il") : "",
-    FRASE_COMPENSO: fraseCompenso(x, c), FRASE_PAUSA: frasePausa(x),
+    FRASE_COMPENSO: fraseCompenso(x, c), FRASE_PAUSA: frasePausa(x), FRASE_VOLUME: fraseVolume(x),
     MODALITA: x.modalita || "", PREAVVISO_GIORNI: numTxt(x.preavvisoGg), PENALE_PREAVVISO: cifra(x.penale), SOGLIA_INATTIVITA: numTxt(x.sogliaInatt),
     RIMBORSO_SPESE: x.rimborso === "si" ? "previsto" : "non previsto",
     FRASE_RIMBORSO: x.rimborso === "si" ? "È previsto il rimborso delle spese sostenute per l'incarico, preventivamente concordate e documentate, che saranno riaddebitate in fattura secondo la normativa vigente." :
@@ -571,6 +571,12 @@ function conArticolo(s, prep){ var p = dataParti(s); var e = dataEstesa(s); if (
 function fraseCompenso(x, c){
   if (c.orario) return (x.tariffa === null || x.tariffa === undefined || x.tariffa === "") ? "" : "parametrato a € " + grp(Number(x.tariffa)) + " per ora di prestazione resa";
   return (x.importoCorpo === null || x.importoCorpo === undefined || x.importoCorpo === "") ? "" : "complessivo a corpo di € " + grp(Number(x.importoCorpo));
+}
+/* rev 5: art. 7 — massimale di ore dell'incarico, o «non è determinato» se la casella è vuota */
+function fraseVolume(x){
+  var m = Number(x.monteOre);
+  if (!(m > 0)) return "Il volume massimo delle prestazioni – dirette e/o indirette – non è determinato.";
+  return "Il volume massimo delle prestazioni – dirette e/o indirette – è di " + numTxt(m) + (m === 1 ? " ora" : " ore") + ", oltre il quale il Professionista non è tenuto a operare, salvo diverso accordo scritto tra le Parti.";
 }
 function frasePausa(x){
   var d = String(x.pausaDal || "").trim(), f = String(x.pausaAl || "").trim();
@@ -1020,10 +1026,12 @@ function campoInc(x, f){
   return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(v || "") + '" autocomplete="off"></label>';
 }
 function htmlCalcolo(x){
-  var c = calcola(x), ord = x.regime === "ord";
+  var senzaMax = x.tipoComp !== "corpo" && !(Number(x.monteOre) > 0);   /* rev 5: massimale non determinato = importi per un'ora */
+  var x1 = senzaMax ? JSON.parse(JSON.stringify(x)) : x; if (senzaMax) x1.monteOre = 1;
+  var c = calcola(x1), ord = x.regime === "ord";
   var r = function(l, v, cl){ return '<tr' + (cl ? ' class="' + cl + '"' : '') + '><td>' + l + '</td><td class="n">' + eur(v) + '</td></tr>'; };
   var h = '<div class="calc" id="calc"><div class="calc-tit">Calcolato dall\'app (grigio)</div><table class="calc-tab">';
-  h += r(c.orario ? "Compenso massimo (" + numTxt(Number(x.tariffa) || 0) + " €/ora × " + numTxt(Number(x.monteOre) || 0) + " ore)" : "Compenso massimo (a corpo)", c.compenso);
+  h += r(senzaMax ? "Compenso per ogni ora resa (massimale di ore non determinato)" : c.orario ? "Compenso massimo (" + numTxt(Number(x.tariffa) || 0) + " €/ora × " + numTxt(Number(x.monteOre) || 0) + " ore)" : "Compenso massimo (a corpo)", c.compenso);
   if (x.rivalsa !== "no") h += r(esc(rivalsaTesto(x)), c.rivalsa);
   h += r("Imponibile", c.imponibile);
   h += r(ord ? "IVA 22%" : "IVA (non applicata: regime forfettario)", c.iva);
@@ -1032,7 +1040,7 @@ function htmlCalcolo(x){
   h += r("Netto da pagare", c.netto, "tot");
   h += '</table><div class="calc-nota">' + (c.bollo ? "In più, su ogni fattura sopra 77,47 € il titolare aggiunge il bollo da 2 € (non compreso qui). " : "") +
     (ord && x.rivalsa === "cassa" ? "Il contributo della cassa professionale entra nell'IVA ma non nella ritenuta. " : "") +
-    'Gli importi sono quelli massimi dell\'incarico (tutte le ore del tetto).</div></div>';
+    (senzaMax ? 'Il massimale di ore non è determinato: gli importi sono quelli di un\'ora resa.' : 'Gli importi sono quelli massimi dell\'incarico (tutte le ore del tetto).') + '</div></div>';
   return h;
 }
 function htmlIncarico(x){
@@ -1046,9 +1054,9 @@ function htmlIncarico(x){
   var p = problemiInc(x), w = avvisiInc(x);
   h += '<div id="avvInc">' + (p.length ? '<div class="avv avv-rosso"><b>Non si può salvare finché:</b> ' + p.map(esc).join(" · ") + '</div>' : '') + (w.length ? '<div class="avv avv-giallo"><b>Da completare:</b> ' + w.map(esc).join(" · ") + '</div>' : '') + '</div>';
   var gruppi = [["L'incarico", ["oggetto", "qualifica", "modalita", "ambito", "struttura", "luogo", "dataContratto", "dataAvvio", "dataConclusione"]],
-    ["Il compenso", x.tipoComp === "corpo" ? ["tipoComp", "importoCorpo"] : ["tipoComp", "tariffa", "monteOre"]],
+    ["Il compenso", x.tipoComp === "corpo" ? ["tipoComp", "importoCorpo", "monteOre"] : ["tipoComp", "tariffa", "monteOre"]],
     ["Fisco", x.rivalsa === "cassa" ? ["regime", "rivalsa", "cassaNome", "cassaPct"] : ["regime", "rivalsa"]],
-    ["Clausole del contratto", ["preavvisoGg", "penale", "sogliaInatt", "rimborso", "cadenza", "giornoLiq", "giornoFogli", "volumeOre", "pausaDal", "pausaAl", "luogoFirma", "noteInt"]],
+    ["Clausole del contratto", ["preavvisoGg", "penale", "sogliaInatt", "rimborso", "cadenza", "giornoLiq", "giornoFogli", "pausaDal", "pausaAl", "luogoFirma", "noteInt"]],
     ["Privacy (atto di nomina)", x.corsoGdpr === "no" ? ["accessoDati", "resp28", "corsoGdpr", "corsoGdprNote"] : ["accessoDati", "resp28", "corsoGdpr"]],
     ["Prima dell'invio", ["allegatoA", "statutoInviati", "docIdentita"]], ["Note", ["note"]]];
   gruppi.forEach(function(g){
