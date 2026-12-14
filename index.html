@@ -187,7 +187,7 @@ button{ font-family:inherit; }
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 2";
+var REV = "rev 3";
 var REV_DATA = "14dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
@@ -202,12 +202,37 @@ var F_INC = [
   ["dataContratto", "Data del contratto", "data"], ["dataAvvio", "Data di avvio", "data"], ["dataConclusione", "Data di conclusione", "data"],
   ["tipoComp", "Compenso", "scelta"], ["tariffa", "Tariffa oraria €", "num"], ["monteOre", "Tetto di ore", "num"], ["importoCorpo", "Importo a corpo €", "num"],
   ["regime", "Regime fiscale", "scelta"], ["rivalsa", "Rivalsa / cassa", "scelta"], ["cassaNome", "Nome della cassa professionale", "testo"], ["cassaPct", "Contributo della cassa %", "num"],
-  ["note", "Note", "area"]
+  ["note", "Note", "area"],
+  /* rev 3: campi della lettera d'incarico di Christian (mappa «contratto_piva_mappa_campi», 14/12/2026) */
+  ["modalita", "Modalità di esecuzione", "testo"],
+  ["preavvisoGg", "Preavviso di recesso (giorni feriali)", "num"], ["penale", "Penale per mancato preavviso €", "num"],
+  ["sogliaInatt", "Inattività che esonera dal preavviso (giorni)", "num"], ["rimborso", "Rimborso spese", "scelta"],
+  ["cadenza", "Cadenza di fatturazione", "scelta"], ["giornoLiq", "Liquidazione: giorno feriale del mese", "num"],
+  ["giornoFogli", "Foglio ore: consegna entro il giorno (del mese dopo)", "num"], ["volumeOre", "Volume massimo di ore (come si scrive nel contratto)", "testo"],
+  ["pausaDal", "Pausa delle attività: dal", "data"], ["pausaAl", "Pausa delle attività: al", "data"], ["luogoFirma", "Luogo di firma", "testo"],
+  ["noteInt", "Note integrative", "area"],
+  ["accessoDati", "Accesso ai dati (atto di nomina)", "scelta"], ["resp28", "Nomina a Responsabile (art. 28 GDPR)", "scelta"],
+  ["corsoGdpr", "Corso GDPR svolto o attestabile", "scelta"], ["corsoGdprNote", "Motivazione dell'esenzione dal corso GDPR o altra prova", "area"],
+  ["allegatoA", "Allegato A (scheda prestazioni) pronto", "scelta"], ["statutoInviati", "Statuto e Regolamento inviati per email", "scelta"],
+  ["docIdentita", "Copia del documento d'identità ricevuta", "scelta"]
 ];
+/* rev 3: valori di partenza (quelli della lettera d'esempio di Christian); un incarico salvato prima della rev 3 li prende alla lettura */
+var DEF_INC = { modalita: "sia frontale sia indiretta (supervisione, redazione di report e materiali, ecc.)", preavvisoGg: 15, penale: 100, sogliaInatt: 30,
+  rimborso: "no", cadenza: "mensile", giornoLiq: 8, giornoFogli: 5, volumeOre: "da Allegato A (scheda prestazioni)", pausaDal: "", pausaAl: "", luogoFirma: "Milano",
+  noteInt: "", accessoDati: "comuni", resp28: "no", corsoGdpr: "si", corsoGdprNote: "", allegatoA: "no", statutoInviati: "no", docIdentita: "no" };
+function conDefault(x){ Object.keys(DEF_INC).forEach(function(k){ if (x[k] === undefined) x[k] = DEF_INC[k]; }); return x; }
+/* dati fissi della cooperativa (mappa: «anagrafica_cooperativa») */
+var COOP = { COOP_RAGIONE_SOCIALE: "SPAZIO IREOS SOC. COOP. SOCIALE", COOP_SEDE_LEGALE: "V. L. Temolo n. 4 – 20126 Milano", COOP_PIVA: "06314390961",
+  COOP_LEGALE_RAPPRESENTANTE: "Christian Canonica", COOP_LR_CF: "CNNCRS74E22F205W", COOP_EMAIL: "spazioireos@gmail.com", COOP_TELEFONO: "02 87178170" };
 var SCELTE = {
   tipoComp: [["ora", "orario (€/ora con tetto di ore)"], ["corpo", "a corpo (importo fisso)"]],
   regime: [["forf", "forfettario"], ["ord", "ordinario"]],
-  rivalsa: [["no", "nessuna"], ["inps", "rivalsa INPS 4%"], ["cassa", "cassa professionale"]]
+  rivalsa: [["no", "nessuna"], ["inps", "rivalsa INPS 4%"], ["cassa", "cassa professionale"]],
+  rimborso: [["no", "non previsto"], ["si", "previsto"]],
+  cadenza: [["mensile", "mensile"], ["a prestazione", "a prestazione"], ["altro", "altro"]],
+  accessoDati: [["comuni", "solo dati comuni e particolari necessari alla mansione"], ["tutti", "tutti i dati comuni, particolari e giudiziari"]],
+  resp28: [["no", "no"], ["si", "sì"]], corsoGdpr: [["si", "sì"], ["no", "no"]],
+  allegatoA: [["no", "no"], ["si", "sì"]], statutoInviati: [["no", "no"], ["si", "sì"]], docIdentita: [["no", "no"], ["si", "sì"]]
 };
 function etichettaInc(k){ for (var i = 0; i < F_INC.length; i++) if (F_INC[i][0] === k) return F_INC[i][1]; return k; }
 function tipoInc(k){ for (var i = 0; i < F_INC.length; i++) if (F_INC[i][0] === k) return F_INC[i][2]; return "testo"; }
@@ -303,10 +328,13 @@ function clausolaFiscale(x){
 /* ===== controlli sull'incarico ===== */
 function problemiInc(x){
   var p = [];
-  ["dataContratto", "dataAvvio", "dataConclusione"].forEach(function(k){ if (x[k] && !dataValida(x[k])) p.push("«" + etichettaInc(k) + "» non è una data vera (gg/mm/aaaa)"); });
+  ["dataContratto", "dataAvvio", "dataConclusione", "pausaDal", "pausaAl"].forEach(function(k){ if (x[k] && !dataValida(x[k])) p.push("«" + etichettaInc(k) + "» non è una data vera (gg/mm/aaaa)"); });
   if (dataValida(x.dataAvvio) && dataValida(x.dataConclusione) && dataNum(x.dataConclusione) < dataNum(x.dataAvvio)) p.push("la conclusione viene prima dell'avvio");
   ["tariffa", "monteOre", "importoCorpo", "cassaPct"].forEach(function(k){ if (x[k] != null && x[k] !== "" && !(isFinite(Number(x[k])) && Number(x[k]) >= 0)) p.push("«" + etichettaInc(k) + "» non è un numero"); });
   if (x.rivalsa === "cassa" && Number(x.cassaPct) > 100) p.push("il contributo della cassa supera il 100%");
+  if (dataValida(x.pausaDal) && dataValida(x.pausaAl) && dataNum(x.pausaAl) < dataNum(x.pausaDal)) p.push("la fine della pausa viene prima del suo inizio");
+  ["giornoLiq", "giornoFogli"].forEach(function(k){ var v = x[k]; if (v != null && v !== "" && isFinite(Number(v)) && (Number(v) < 1 || Number(v) > 31 || Number(v) % 1)) p.push("«" + etichettaInc(k) + "» deve essere un giorno fra 1 e 31"); });
+  ["preavvisoGg", "sogliaInatt"].forEach(function(k){ var v = x[k]; if (v != null && v !== "" && isFinite(Number(v)) && Number(v) % 1) p.push("«" + etichettaInc(k) + "» deve essere un numero intero di giorni"); });
   return p;
 }
 function avvisiInc(x){
@@ -316,6 +344,13 @@ function avvisiInc(x){
   if (x.tipoComp !== "corpo" && !(Number(x.tariffa) > 0 && Number(x.monteOre) > 0)) w.push("mancano la tariffa oraria o il tetto di ore");
   if (x.tipoComp === "corpo" && !(Number(x.importoCorpo) > 0)) w.push("manca l'importo a corpo");
   if (x.rivalsa === "cassa" && !(Number(x.cassaPct) > 0)) w.push("manca la percentuale del contributo della cassa");
+  /* rev 3: regole di coerenza della mappa dei campi */
+  if (dataValida(x.dataContratto) && dataValida(x.dataAvvio) && dataNum(x.dataContratto) > dataNum(x.dataAvvio)) w.push("la data del contratto (firma) viene dopo la decorrenza");
+  if (!x.dataContratto) w.push("manca la data del contratto (firma)");
+  if (!!x.pausaDal !== !!x.pausaAl) w.push("della pausa delle attività c'è solo una delle due date");
+  if (x.corsoGdpr === "no" && !String(x.corsoGdprNote || "").trim()) w.push("corso GDPR non svolto: scrivi la motivazione dell'esenzione o l'altra prova");
+  var pr = []; if (x.allegatoA !== "si") pr.push("Allegato A pronto"); if (x.statutoInviati !== "si") pr.push("Statuto e Regolamento inviati"); if (x.docIdentita !== "si") pr.push("documento d'identità ricevuto");
+  if (pr.length) w.push("prima dell'invio manca: " + pr.join(", "));
   return w;
 }
 function avvisiAna(a){
@@ -356,7 +391,7 @@ function carica(){
   return Promise.all([db.collection(COLL_ANA).get(), db.collection(COLL).get(), pAll]).then(function(r){
     var ana = {}, inc = {};
     r[0].forEach(function(d){ var x = d.data() || {}; x.id = d.id; ana[d.id] = x; });
-    r[1].forEach(function(d){ var x = d.data() || {}; x.id = d.id; inc[d.id] = x; });
+    r[1].forEach(function(d){ var x = d.data() || {}; x.id = d.id; inc[d.id] = conDefault(x); });
     S.all = r[2].ok || {}; S.allErr = r[2].err ? "Non riesco a leggere i documenti allegati: " + erroreTesto(r[2].err) + "." : "";
     S.ana = ana; S.inc = inc; S.orig = JSON.parse(JSON.stringify(inc)); S.sporche = {}; S.eliminati = {}; S.caricato = true; render();
   }).catch(function(e){ S.errore = "Non riesco a leggere i dati: " + erroreTesto(e) + "."; render(); });
@@ -381,6 +416,7 @@ function nuovoIncarico(){
   var id = nuovoId();
   S.inc[id] = { id: id, anaId: a.id, nome: nomeIntero(a), oggetto: "", qualifica: "", ambito: "", struttura: "", luogo: "", dataContratto: "", dataAvvio: "", dataConclusione: "",
     tipoComp: "ora", tariffa: null, monteOre: null, importoCorpo: null, regime: "forf", rivalsa: "no", cassaNome: "", cassaPct: null, note: "", creato: 0, modificato: 0, ver: 0 };
+  conDefault(S.inc[id]);
   S.aperto = id; segnaSporca(id); render();
   var el = document.querySelector('[data-inc="oggetto"]'); if (el) el.focus();
 }
@@ -410,6 +446,7 @@ function annullaInc(id){
   delete S.sporche[id]; render();
 }
 function pulisci(x){
+  x = conDefault(JSON.parse(JSON.stringify(x)));
   var o = {}; o.id = x.id; o.anaId = String(x.anaId || ""); o.nome = String(x.nome || "");
   F_INC.forEach(function(f){ var k = f[0], v = x[k];
     if (f[2] === "num") o[k] = (v === null || v === undefined || v === "" || !isFinite(Number(v))) ? null : Number(v);
@@ -501,9 +538,35 @@ function mappaSegn(x){
     REGIME: ord ? "ordinario" : "forfettario", RIVALSA: rivalsaTesto(x), PERC_RIVALSA: numTxt(c.pct), IMPORTO_RIVALSA: grp(c.rivalsa), IMPONIBILE: grp(c.imponibile),
     IVA: ord ? "22%" : "non applicata (regime forfettario)", IMPORTO_IVA: grp(c.iva), RITENUTA: ord ? "20%" : "non applicata (regime forfettario)",
     IMPORTO_RITENUTA: grp(c.ritenuta), TOTALE_FATTURA: grp(c.totale), NETTO: grp(c.netto), CLAUSOLA_FISCALE: clausolaFiscale(x),
-    NOTE: x.note || "", DATA_OGGI: oggiTxt()
+    NOTE: x.note || "", DATA_OGGI: oggiTxt(),
+    /* rev 3: segnaposto della lettera d'incarico di Christian */
+    NOME_COGNOME: nomeCognome(a), NOME_COGNOME_TITOLO: titoloParole(nomeCognome(a)),
+    NATO_A: sessoF(a) ? "nata" : sessoM(a) ? "nato" : "nata/o", SIG: sessoF(a) ? "Sig.ra" : sessoM(a) ? "Sig." : "Sig.ra/Sig.",
+    RESIDENZA: [a.luogoRes, a.indRes].filter(Boolean).join(" – "), RESIDENZA_MAIUSCOLO: [a.luogoRes, a.indRes].filter(Boolean).join(" – ").toUpperCase(),
+    DATA_NASCITA_ESTESA: dataEstesa(a.dataNascita), DATA_CONTRATTO_ESTESA: dataEstesa(x.dataContratto), DATA_AVVIO_ESTESA: dataEstesa(x.dataAvvio),
+    DATA_CONCLUSIONE_ESTESA: dataEstesa(x.dataConclusione), DATA_CONCLUSIONE_CON_ARTICOLO: x.dataConclusione ? conArticolo(x.dataConclusione, "al") : "",
+    MODALITA: x.modalita || "", PREAVVISO_GIORNI: numTxt(x.preavvisoGg), PENALE_PREAVVISO: cifra(x.penale), SOGLIA_INATTIVITA: numTxt(x.sogliaInatt),
+    RIMBORSO_SPESE: x.rimborso === "si" ? "previsto" : "non previsto",
+    FRASE_RIMBORSO: x.rimborso === "si" ? "È previsto il rimborso delle spese sostenute per l'incarico, preventivamente concordate e documentate, che saranno riaddebitate in fattura secondo la normativa vigente." :
+      "Salvo diverso accordo scritto, non è previsto alcun rimborso spese; eventuali spese preventivamente concordate saranno riaddebitate in fattura secondo la normativa vigente.",
+    CADENZA_FATTURAZIONE: x.cadenza || "", GIORNO_LIQUIDAZIONE: numTxt(x.giornoLiq), GIORNO_LIQUIDAZIONE_ESTESO: x.giornoLiq ? ((Number(x.giornoLiq) === 8 || Number(x.giornoLiq) === 11) ? "l'" : "il ") + numTxt(x.giornoLiq) + "°" : "",
+    GIORNO_FOGLI_ORE: numTxt(x.giornoFogli), VOLUME_ORE: x.volumeOre || "", PAUSA_INIZIO: x.pausaDal || "", PAUSA_FINE: x.pausaAl || "", NOTE_INTEGRATIVE: x.noteInt || "",
+    LUOGO_FIRMA: x.luogoFirma || "", ACCESSO_TUTTI: x.accessoDati === "tutti" ? "X" : " ", ACCESSO_COMUNI: x.accessoDati === "tutti" ? " " : "X",
+    RESPONSABILE_ART28: x.resp28 === "si" ? "sì" : "no", CORSO_GDPR: x.corsoGdpr === "no" ? "no" : "sì",
+    CORSO_GDPR_NOTE: String(x.corsoGdprNote || "").trim() || "______________________________",
+    RITENUTA_APPLICABILE: ord ? "sì" : "no",
+    COOP_RAGIONE_SOCIALE: COOP.COOP_RAGIONE_SOCIALE, COOP_SEDE_LEGALE: COOP.COOP_SEDE_LEGALE, COOP_PIVA: COOP.COOP_PIVA, COOP_LEGALE_RAPPRESENTANTE: COOP.COOP_LEGALE_RAPPRESENTANTE,
+    COOP_LR_CF: COOP.COOP_LR_CF, COOP_EMAIL: COOP.COOP_EMAIL, COOP_TELEFONO: COOP.COOP_TELEFONO
   };
 }
+var SEGN_SPAZIO_OK = { ACCESSO_TUTTI: 1, ACCESSO_COMUNI: 1 };   /* «[ ]»: lo spazio è voluto, non è un dato vuoto */
+var MESI_LUNGHI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+function dataEstesa(s){ var p = dataParti(s); return (p && dataValida(s)) ? p.g + (p.g === 1 ? "°" : "") + " " + MESI_LUNGHI[p.m - 1] + " " + p.a : (s || ""); }
+function conArticolo(s, prep){ var p = dataParti(s); var e = dataEstesa(s); if (!p || !dataValida(s)) return prep + " " + e; return (p.g === 8 || p.g === 11) ? prep + "l'" + e : prep + " " + e; }
+function nomeCognome(a){ return (String(a.nome || "") + " " + String(a.cognome || "")).replace(/\s+/g, " ").trim().toUpperCase(); }
+function titoloParole(s){ return String(s || "").toLowerCase().replace(/(^|[\s'’\-])([a-zà-ÿ])/g, function(t, p, c){ return p + c.toUpperCase(); }); }
+function sessoF(a){ return String(a.sesso || "").trim().toUpperCase().charAt(0) === "F"; }
+function sessoM(a){ return String(a.sesso || "").trim().toUpperCase().charAt(0) === "M"; }
 function generaContratto(id){
   var x = S.inc[id]; if (!x) return;
   if (typeof JSZip === "undefined"){ window.alert("La libreria per i documenti Word non si è caricata: riprova tra qualche secondo."); return; }
@@ -515,7 +578,7 @@ function generaContratto(id){
     return Promise.all(nomi.map(function(n){ return zip.file(n).async("string"); })).then(function(testi){
       var presenti = {}, trovati = 0;
       testi = testi.map(function(t){ t = normalizzaSegnaposto(t); Object.keys(mp).forEach(function(k){ if (t.indexOf("{{" + k + "}}") >= 0) presenti[k] = 1; }); return t; });
-      var vuoti = Object.keys(presenti).filter(function(k){ return String(mp[k]).replace(/^\s+|\s+$/g, "") === ""; });
+      var vuoti = Object.keys(presenti).filter(function(k){ return !SEGN_SPAZIO_OK[k] && String(mp[k]).replace(/^\s+|\s+$/g, "") === ""; });
       var dopo = testi.map(function(t){ Object.keys(presenti).forEach(function(k){ t = t.split("{{" + k + "}}").join(escXML(mp[k])); }); return t; });
       var resti = []; dopo.forEach(function(t){ segnRimasti(t).forEach(function(r){ if (resti.indexOf(r) < 0) resti.push(r); }); });
       trovati = Object.keys(presenti).length;
@@ -967,9 +1030,12 @@ function htmlIncarico(x){
   h += '<div class="inc-corpo">';
   var p = problemiInc(x), w = avvisiInc(x);
   h += '<div id="avvInc">' + (p.length ? '<div class="avv avv-rosso"><b>Non si può salvare finché:</b> ' + p.map(esc).join(" · ") + '</div>' : '') + (w.length ? '<div class="avv avv-giallo"><b>Da completare:</b> ' + w.map(esc).join(" · ") + '</div>' : '') + '</div>';
-  var gruppi = [["L'incarico", ["oggetto", "qualifica", "ambito", "struttura", "luogo", "dataContratto", "dataAvvio", "dataConclusione"]],
+  var gruppi = [["L'incarico", ["oggetto", "qualifica", "modalita", "ambito", "struttura", "luogo", "dataContratto", "dataAvvio", "dataConclusione"]],
     ["Il compenso", x.tipoComp === "corpo" ? ["tipoComp", "importoCorpo"] : ["tipoComp", "tariffa", "monteOre"]],
-    ["Fisco", x.rivalsa === "cassa" ? ["regime", "rivalsa", "cassaNome", "cassaPct"] : ["regime", "rivalsa"]], ["Note", ["note"]]];
+    ["Fisco", x.rivalsa === "cassa" ? ["regime", "rivalsa", "cassaNome", "cassaPct"] : ["regime", "rivalsa"]],
+    ["Clausole del contratto", ["preavvisoGg", "penale", "sogliaInatt", "rimborso", "cadenza", "giornoLiq", "giornoFogli", "volumeOre", "pausaDal", "pausaAl", "luogoFirma", "noteInt"]],
+    ["Privacy (atto di nomina)", x.corsoGdpr === "no" ? ["accessoDati", "resp28", "corsoGdpr", "corsoGdprNote"] : ["accessoDati", "resp28", "corsoGdpr"]],
+    ["Prima dell'invio", ["allegatoA", "statutoInviati", "docIdentita"]], ["Note", ["note"]]];
   gruppi.forEach(function(g){
     h += '<div class="grp"><div class="grp-tit">' + esc(g[0]) + '</div><div class="grp-campi">' + g[1].map(function(k){ for (var i = 0; i < F_INC.length; i++) if (F_INC[i][0] === k) return campoInc(x, F_INC[i]); return ""; }).join("") + '</div></div>';
   });

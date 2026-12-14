@@ -7,7 +7,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - **Unico file pubblicato**: `index.html`, **JavaScript vanilla (ES5)**. Si rifà con `bash build.sh` da `testa.html` (stile e struttura) +
   `corpo.js` (logica). **Non modificare `index.html` a mano.** `build.sh` mette la configurazione Firebase, controlla la sintassi
   (`node --check`) e copia la pagina nel banco comune (`/tpiva/`).
-- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 2 · 14dic26 — sul ramo di lavoro, da approvare** (su `main` la rev 1). Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
+- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 3 · 14dic26 — sul ramo di lavoro, da approvare** (su `main` la rev 1; comprende la rev 2). Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
   repository **`spazioireos/titolari-p.iva`**, col punto, l'ha creato Christian il 14/12/2026). Indirizzo: https://spazioireos.github.io/titolari-p.iva/ Pages
   attivo da `main` (verificato il 14/12/2026: la pagina risponde). Il pulsante della pagina integrata (rev 13) punta qui.
 - **Dati**: Firebase progetto `spazio-ireos-foglio-ore` (lo stesso di Fogli ore, Dipendenti e Anagrafiche).
@@ -36,6 +36,29 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
   leggono né si scrivono). Prove emulatore: `test-anagrafiche.mjs` **30/0** (10 nuove D01…D10), `test-regole.mjs` **60/60**. ⚠️ Diciture nuove, scritte da
   Claude: riquadri, pulsanti, modulo, avvisi e domande. ⚠️ Limiti: spazio Firestore (1 GB gratuito); un documento caricato a linea caduta può lasciare
   pezzi senza scheda se cade anche la pulizia (non si vedono). **Provato**: `collaudo/tp-rev2.cjs` **37/0**, `tp-rev1.cjs` **32/0**.
+- 📝 **rev 3 (14/12/2026, Christian: mappa dei campi «contratto_piva_mappa_campi.json» + suo Word «Contratto titolari p. iva dal 2026 … campi evidenziati»,
+  poi «nu\*» alla proposta: modello solo nel browser e nel backup, volume di ore a testo)**: campi della lettera d'incarico in ogni incarico (`F_INC`),
+  con i valori di partenza della lettera d'esempio (`DEF_INC`, `conDefault`: un incarico salvato prima li prende alla lettura senza accendere il 💾, e
+  `pulisci` li scrive al primo 💾): `modalita` (nel gruppo «L'incarico»); gruppo «Clausole del contratto»: `preavvisoGg` 15, `penale` 100, `sogliaInatt` 30,
+  `rimborso` `no`|`si`, `cadenza` `mensile`|`a prestazione`|`altro`, `giornoLiq` 8, `giornoFogli` 5, `volumeOre` (testo) «da Allegato A (scheda
+  prestazioni)», `pausaDal`, `pausaAl`, `luogoFirma` «Milano», `noteInt`; gruppo «Privacy (atto di nomina)»: `accessoDati` `comuni`|`tutti`, `resp28`,
+  `corsoGdpr` (`si` di serie; con `no` compare `corsoGdprNote`); gruppo «Prima dell'invio»: `allegatoA`, `statutoInviati`, `docIdentita` (`no` di serie).
+  La «Data del contratto» è la data di firma. Controlli: bloccano giorni fuori da 1-31, giorni non interi, pausa al rovescio o con date impossibili; avvisi
+  gialli: firma dopo la decorrenza, data del contratto mancante, una sola data della pausa, corso GDPR «no» senza motivazione, «prima dell'invio manca: …».
+  Segnaposto nuovi in `mappaSegn`: `NOME_COGNOME` (NOME COGNOME maiuscolo), `NOME_COGNOME_TITOLO` («Anna Maria D'Amico»), `NATO_A` (nata/nato dal sesso
+  di Anagrafiche), `SIG` (Sig.ra/Sig.), `RESIDENZA` e `RESIDENZA_MAIUSCOLO` («comune – indirizzo»), date per esteso `DATA_NASCITA_ESTESA`,
+  `DATA_CONTRATTO_ESTESA`, `DATA_AVVIO_ESTESA`, `DATA_CONCLUSIONE_ESTESA` («12 ottobre 2026», «1° febbraio»), `DATA_CONCLUSIONE_CON_ARTICOLO» («al …» /
+  «all'8 …», «all'11 …»), `MODALITA`, `PREAVVISO_GIORNI`, `PENALE_PREAVVISO`, `SOGLIA_INATTIVITA`, `RIMBORSO_SPESE`, `FRASE_RIMBORSO` (di serie la frase
+  del Word; con «previsto» una frase scritta da Claude), `CADENZA_FATTURAZIONE`, `GIORNO_LIQUIDAZIONE`, `GIORNO_LIQUIDAZIONE_ESTESO` («l'8°», «il 5°»),
+  `GIORNO_FOGLI_ORE`, `VOLUME_ORE`, `PAUSA_INIZIO`, `PAUSA_FINE` (⚠️ non «PAUSA_DAL»: «DAL» è una parola di collegamento e `canonSegn` la toglie),
+  `NOTE_INTEGRATIVE`, `LUOGO_FIRMA`, `ACCESSO_TUTTI` / `ACCESSO_COMUNI` («X» o spazio dentro «[ ]», esclusi dall'avviso dei dati vuoti, `SEGN_SPAZIO_OK`),
+  `RESPONSABILE_ART28`, `CORSO_GDPR`, `CORSO_GDPR_NOTE` (la motivazione o la riga «______»), `RITENUTA_APPLICABILE`, costanti `COOP_*` (dati della
+  cooperativa). **Il modello Word**: Claude ha preso il Word di Christian e ha messo i segnaposto al posto dei testi evidenziati (e di «nata»,
+  «Sig.ra», «Milano» delle firme, «15», «mensile», la modalità e la frase del rimborso), lasciando giallo e impaginazione; dentro non restano dati della
+  persona d'esempio. Il file sta **solo** nella cartella privata del Drive e nel browser di Christian (non nel repository: è il suo contratto). Si carica
+  con «📎 Modello Word». ⚠️ Il contratto generato tiene l'evidenziazione gialla del modello. ⚠️ Diciture nuove, scritte da Claude: etichette dei campi,
+  gruppi, avvisi, la frase del rimborso «previsto». **Provato**: `collaudo/tp-rev3.cjs` **23/0** con un modello inventato e **25/0** col modello vero
+  (passato da riga di comando, dallo scratchpad: contratto generato senza segnaposto rimasti e aperto con LibreOffice, 5 pagine); `tp-rev2` 37/0, `tp-rev1` 32/0.
 - **Regole fiscali (approvate da Christian il 14/12/2026)**, funzione `calcola`:
   - compenso = tariffa × tetto di ore (orario) oppure importo a corpo; rivalsa = compenso × 4% (INPS) o × % della cassa; imponibile = compenso + rivalsa;
   - **forfettario**: niente IVA e niente ritenuta; bollo da 2 € sopra 77,47 € **detto in nota, non sommato**;
@@ -48,7 +71,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
   A4 del §10.9, ExcelJS caricata al clic), «📥 Backup» (`__app`, `__schema` = 1, incarichi e modello) e «📂 Ripristina backup» (prima controlla, due
   conferme, non cancella niente).
 - ⚠️ **Diciture tutte nuove, scritte da Claude** (rev 1): titoli, etichette, avvisi, la clausola fiscale del contratto (`clausolaFiscale`) e le note.
-- **Collaudo**: `collaudo/tp-rev2.cjs` (documenti allegati, 37/0) e `collaudo/tp-rev1.cjs` (dati inventati, banco comune con finta Firebase sulla porta 8340: prima
+- **Collaudo**: `collaudo/tp-rev3.cjs` (campi della lettera d'incarico, 23/0; con il modello vero come terzo argomento 25/0), `collaudo/tp-rev2.cjs` (documenti allegati, 37/0) e `collaudo/tp-rev1.cjs` (dati inventati, banco comune con finta Firebase sulla porta 8340: prima
   `bash ../rendicontazione-usoint/collaudo/comune/prepara-comune.sh 8340`, che legge questa cartella `titolari-p.iva`, poi `bash build.sh`). **32/0** il 14/12/2026.
   ⚠️ Non provati: Firebase vero, il modello Word vero di Christian, l'apertura del .docx in Word.
 
