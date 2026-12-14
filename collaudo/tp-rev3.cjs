@@ -54,7 +54,7 @@ async function genera(pg, risp){
 (async () => {
   const br = await chromium.launch();
   const A = await apri(br, 'tp3a'); const pg = A.pg;
-  T('V01 targhetta rev 3', /rev 3 · /.test(await pg.innerText('.testa .rev')));
+  T('V01 targhetta rev 3 o successiva', (m => m && +m[1] >= 3)(/rev (\d+) · /.exec(await pg.innerText('.testa .rev'))));
   await pg.locator('.voce', { hasText: 'ROSSI' }).click(); await pg.waitForTimeout(300);
   await pg.locator('.inc-riga', { hasText: 'Laboratorio di musica' }).click(); await pg.waitForTimeout(400);
   const tit = await pg.$$eval('.inc.aperto .grp-tit', v => v.map(x => x.innerText));
@@ -106,7 +106,9 @@ async function genera(pg, risp){
   await scrivi(pg, 'tariffa', '30'); await scrivi(pg, 'monteOre', '10'); await scrivi(pg, 'giornoLiq', '5');
   g = await genera(pg, [true]);
   T('V20 uomo: «nato», «Sig.»; «al 8» no: «all\'8 maggio 2027»; «il 5° giorno feriale»; [ ] tutti, [X] comuni; riga del corso GDPR vuota da firmare; frase del rimborso di serie', /nato in ESEMPIO/.test(g.t) && /Gentile Sig\. Luca Verdi/.test(g.t) && /all'8 maggio 2027/.test(g.t) && /il 5° giorno feriale/.test(g.t) && /\[ \] a tutti/.test(g.t) && /\[X\] esclusivamente/.test(g.t) && /altra prova\): ______________________________/.test(g.t) && /non è previsto alcun rimborso spese/.test(g.t), g.t.replace(/\n/g, ' ').slice(0, 300));
-  T('V21 pausa non scritta: la domanda prima di scaricare nomina PAUSA_INIZIO e PAUSA_FINE (e non le caselle [ ])', /PAUSA_INIZIO/.test(g.d[0] || '') && /PAUSA_FINE/.test(g.d[0] || '') && !/ACCESSO_/.test(g.d[0] || ''), g.d[0]);
+  /* rev 4: un modello con {{FRASE_PAUSA}} (modello vero ver6) scrive «Non sono previste pause…» e non chiede; uno coi segnaposto della pausa chiede */
+  if (/Non sono previste pause/.test(g.t)) T('V21 pausa non scritta (modello con FRASE_PAUSA): «Non sono previste pause delle attività del servizio.» e nessuna domanda sulla pausa né sulle caselle [ ]', !/PAUSA|ACCESSO_/.test(g.d[0] || ''), g.d[0]);
+  else T('V21 pausa non scritta: la domanda prima di scaricare nomina PAUSA_INIZIO e PAUSA_FINE (e non le caselle [ ])', /PAUSA_INIZIO/.test(g.d[0] || '') && /PAUSA_FINE/.test(g.d[0] || '') && !/ACCESSO_/.test(g.d[0] || ''), g.d[0]);
   pg.__dial = []; await pg.click('#btnSegn'); await pg.waitForTimeout(300);
   const seg = await pg.innerText('#modale-corpo');
   T('V22 «❓ Segnaposto» elenca i nuovi (NOME_COGNOME, DATA_AVVIO_ESTESA, PENALE_PREAVVISO, ACCESSO_COMUNI, COOP_RAGIONE_SOCIALE)', ['NOME_COGNOME', 'DATA_AVVIO_ESTESA', 'PENALE_PREAVVISO', 'ACCESSO_COMUNI', 'COOP_RAGIONE_SOCIALE'].every(k => seg.indexOf('{{' + k + '}}') >= 0));

@@ -187,7 +187,7 @@ button{ font-family:inherit; }
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 3";
+var REV = "rev 4";
 var REV_DATA = "14dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
@@ -541,10 +541,14 @@ function mappaSegn(x){
     NOTE: x.note || "", DATA_OGGI: oggiTxt(),
     /* rev 3: segnaposto della lettera d'incarico di Christian */
     NOME_COGNOME: nomeCognome(a), NOME_COGNOME_TITOLO: titoloParole(nomeCognome(a)),
-    NATO_A: sessoF(a) ? "nata" : sessoM(a) ? "nato" : "nata/o", SIG: sessoF(a) ? "Sig.ra" : sessoM(a) ? "Sig." : "Sig.ra/Sig.",
+    NATO_A: sessoF(a) ? "nata" : sessoM(a) ? "nato" : "nato/a", SIG: sessoF(a) ? "Sig.ra" : sessoM(a) ? "Sig." : "Sig./Sig.ra",   /* rev 4: senza sesso, al maschile per primo */
     RESIDENZA: [a.luogoRes, a.indRes].filter(Boolean).join(" – "), RESIDENZA_MAIUSCOLO: [a.luogoRes, a.indRes].filter(Boolean).join(" – ").toUpperCase(),
     DATA_NASCITA_ESTESA: dataEstesa(a.dataNascita), DATA_CONTRATTO_ESTESA: dataEstesa(x.dataContratto), DATA_AVVIO_ESTESA: dataEstesa(x.dataAvvio),
     DATA_CONCLUSIONE_ESTESA: dataEstesa(x.dataConclusione), DATA_CONCLUSIONE_CON_ARTICOLO: x.dataConclusione ? conArticolo(x.dataConclusione, "al") : "",
+    /* rev 4: «il 5 marzo» / «l'8 agosto», «dal 12 ottobre» / «dall'11 …» */
+    DATA_NASCITA_CON_ARTICOLO: a.dataNascita ? conArticolo(a.dataNascita, "il") : "", DATA_AVVIO_CON_ARTICOLO: x.dataAvvio ? conArticolo(x.dataAvvio, "dal") : "",
+    DATA_CONTRATTO_CON_ARTICOLO: x.dataContratto ? conArticolo(x.dataContratto, "il") : "",
+    FRASE_COMPENSO: fraseCompenso(x, c), FRASE_PAUSA: frasePausa(x),
     MODALITA: x.modalita || "", PREAVVISO_GIORNI: numTxt(x.preavvisoGg), PENALE_PREAVVISO: cifra(x.penale), SOGLIA_INATTIVITA: numTxt(x.sogliaInatt),
     RIMBORSO_SPESE: x.rimborso === "si" ? "previsto" : "non previsto",
     FRASE_RIMBORSO: x.rimborso === "si" ? "È previsto il rimborso delle spese sostenute per l'incarico, preventivamente concordate e documentate, che saranno riaddebitate in fattura secondo la normativa vigente." :
@@ -562,7 +566,18 @@ function mappaSegn(x){
 var SEGN_SPAZIO_OK = { ACCESSO_TUTTI: 1, ACCESSO_COMUNI: 1 };   /* «[ ]»: lo spazio è voluto, non è un dato vuoto */
 var MESI_LUNGHI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 function dataEstesa(s){ var p = dataParti(s); return (p && dataValida(s)) ? p.g + (p.g === 1 ? "°" : "") + " " + MESI_LUNGHI[p.m - 1] + " " + p.a : (s || ""); }
-function conArticolo(s, prep){ var p = dataParti(s); var e = dataEstesa(s); if (!p || !dataValida(s)) return prep + " " + e; return (p.g === 8 || p.g === 11) ? prep + "l'" + e : prep + " " + e; }
+function conArticolo(s, prep){ var p = dataParti(s); var e = dataEstesa(s); if (!p || !dataValida(s)) return prep + " " + e; return (p.g === 8 || p.g === 11) ? (prep === "il" ? "l'" : prep + "l'") + e : prep + " " + e; }
+/* rev 4: frasi che cambiano da sole. Vuote se manca il dato, così prima di scaricare l'app avvisa. */
+function fraseCompenso(x, c){
+  if (c.orario) return (x.tariffa === null || x.tariffa === undefined || x.tariffa === "") ? "" : "parametrato a € " + grp(Number(x.tariffa)) + " per ora di prestazione resa";
+  return (x.importoCorpo === null || x.importoCorpo === undefined || x.importoCorpo === "") ? "" : "complessivo a corpo di € " + grp(Number(x.importoCorpo));
+}
+function frasePausa(x){
+  var d = String(x.pausaDal || "").trim(), f = String(x.pausaAl || "").trim();
+  if (!d && !f) return "Non sono previste pause delle attività del servizio.";
+  if (!d || !f) return "";
+  return "È prevista una pausa delle attività del servizio tra il giorno " + d + " e il giorno " + f + ". Durante tale periodo il Professionista resta libero di organizzare la propria attività, anche a favore di terzi.";
+}
 function nomeCognome(a){ return (String(a.nome || "") + " " + String(a.cognome || "")).replace(/\s+/g, " ").trim().toUpperCase(); }
 function titoloParole(s){ return String(s || "").toLowerCase().replace(/(^|[\s'’\-])([a-zà-ÿ])/g, function(t, p, c){ return p + c.toUpperCase(); }); }
 function sessoF(a){ return String(a.sesso || "").trim().toUpperCase().charAt(0) === "F"; }
