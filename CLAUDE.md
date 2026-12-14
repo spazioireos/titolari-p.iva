@@ -7,7 +7,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - **Unico file pubblicato**: `index.html`, **JavaScript vanilla (ES5)**. Si rifà con `bash build.sh` da `testa.html` (stile e struttura) +
   `corpo.js` (logica). **Non modificare `index.html` a mano.** `build.sh` mette la configurazione Firebase, controlla la sintassi
   (`node --check`) e copia la pagina nel banco comune (`/tpiva/`).
-- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 5 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 5 su main»; comprende la rev 4; prima su `main` la rev 3). Prima: **rev 4 · 14dic26** (sul ramo). Prima: **rev 3 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 3 su main»; comprende la rev 2; prima su `main` la rev 1). ⚠️ Le regole `regole-14dic26b.rules` (documenti firmati) **non risultano ancora pubblicate**: finché mancano, il riquadro dei documenti mostra l'avviso rosso e il resto funziona. Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
+- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 5 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 5 su main»; comprende la rev 4; prima su `main` la rev 3). Prima: **rev 4 · 14dic26** (sul ramo). Prima: **rev 3 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 3 su main»; comprende la rev 2; prima su `main` la rev 1). Le regole `regole-14dic26b.rules` (documenti firmati) sono ✅ **PUBBLICATE da Christian in console il 14/12/2026** (sua conferma in chat: «Fatto»; testo in console non riletto da Claude). Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
   repository **`spazioireos/titolari-p.iva`**, col punto, l'ha creato Christian il 14/12/2026). Indirizzo: https://spazioireos.github.io/titolari-p.iva/ Pages
   attivo da `main` (verificato il 14/12/2026: la pagina risponde). Il pulsante della pagina integrata (rev 13) punta qui.
 - **Dati**: Firebase progetto `spazio-ireos-foglio-ore` (lo stesso di Fogli ore, Dipendenti e Anagrafiche).
@@ -32,8 +32,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
   incarico i suoi documenti **restano** nella scheda della persona («incarico eliminato»). Se i documenti non si leggono (regole non pubblicate, linea)
   il resto funziona e c'è un avviso rosso. **Backup**: chiede se mettere dentro anche i documenti (campo facoltativo `allegati`, schema ancora 1);
   **ripristino**: li controlla (dimensione) e rimette solo quelli che mancano. ⚠️ **Regole**: `regole-firestore/regole-14dic26b.rules` nel repository di
-  Fogli ore = le 14dic26 + `allegatiPiva` e `allegatiPiva/{id}/parti` solo per l'amministrazione: **DA PUBBLICARE in console** (senza, i documenti non si
-  leggono né si scrivono). Prove emulatore: `test-anagrafiche.mjs` **30/0** (10 nuove D01…D10), `test-regole.mjs` **60/60**. ⚠️ Diciture nuove, scritte da
+  Fogli ore = le 14dic26 + `allegatiPiva` e `allegatiPiva/{id}/parti` solo per l'amministrazione: ✅ **PUBBLICATE da Christian in console il 14/12/2026** (sua conferma in chat: «Fatto»; testo in console non riletto da Claude). Prove emulatore: `test-anagrafiche.mjs` **30/0** (10 nuove D01…D10), `test-regole.mjs` **60/60**. ⚠️ Diciture nuove, scritte da
   Claude: riquadri, pulsanti, modulo, avvisi e domande. ⚠️ Limiti: spazio Firestore (1 GB gratuito); un documento caricato a linea caduta può lasciare
   pezzi senza scheda se cade anche la pulizia (non si vedono). **Provato**: `collaudo/tp-rev2.cjs` **37/0**, `tp-rev1.cjs` **32/0**.
 - 📝 **rev 3 (14/12/2026, Christian: mappa dei campi «contratto_piva_mappa_campi.json» + suo Word «Contratto titolari p. iva dal 2026 … campi evidenziati»,
