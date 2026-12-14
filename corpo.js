@@ -1,0 +1,684 @@
+/* ============================================================================================
+   TITOLARI DI PARTITA IVA — incarichi e contratti dei titolari di partita IVA.
+   Christian, 14/12/2026: «ho bisogno che si crei anche la sezione Titolari di partita iva con webapp che consenta di fare
+   un contratto» → «Webapp nuova», «Da Anagrafiche», «Tuo modello Word», «Compenso orario o a corpo, Regime fiscale,
+   Rivalsa/cassa» → «Nu* per costruire … con queste regole fiscali».
+   Dati: Firebase progetto spazio-ireos-foglio-ore.
+     - «anagrafiche»   : SOLA LETTURA, le schede con la spunta «Titolare P.IVA» (piva:true); i dati si cambiano solo in Anagrafiche.
+     - «incarichiPiva» : un documento per incarico (doc-id = identificativo interno), anaId = scheda di Anagrafiche.
+   Legge e scrive SOLO l'amministrazione (regole: regole-firestore/regole-14dic26.rules nel repository di Fogli ore).
+   Il modello Word sta in questo browser (localStorage) e nel backup JSON, come in Collaboratori.
+   ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
+   ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
+   ============================================================================================ */
+var REV = "rev 1";
+var REV_DATA = "14dic26";
+var SCHEMA = 1;
+var COLL = "incarichiPiva";
+var COLL_ANA = "anagrafiche";
+var ADMIN_MAIL = "spazioireos@gmail.com";
+var LS_MOD = "spazioireos_piva_modello";   /* modello Word: {nome, b64, quando} */
+
+/* campi dell'incarico: [chiave, etichetta, tipo] (tipo: testo, area, data, num, scelta) */
+var F_INC = [
+  ["oggetto", "Oggetto dell'incarico", "area"], ["qualifica", "Qualifica / ruolo", "testo"],
+  ["ambito", "Ambito (scuola, servizio…)", "testo"], ["struttura", "Struttura", "testo"], ["luogo", "Comune e indirizzo", "testo"],
+  ["dataContratto", "Data del contratto", "data"], ["dataAvvio", "Data di avvio", "data"], ["dataConclusione", "Data di conclusione", "data"],
+  ["tipoComp", "Compenso", "scelta"], ["tariffa", "Tariffa oraria €", "num"], ["monteOre", "Tetto di ore", "num"], ["importoCorpo", "Importo a corpo €", "num"],
+  ["regime", "Regime fiscale", "scelta"], ["rivalsa", "Rivalsa / cassa", "scelta"], ["cassaNome", "Nome della cassa professionale", "testo"], ["cassaPct", "Contributo della cassa %", "num"],
+  ["note", "Note", "area"]
+];
+var SCELTE = {
+  tipoComp: [["ora", "orario (€/ora con tetto di ore)"], ["corpo", "a corpo (importo fisso)"]],
+  regime: [["forf", "forfettario"], ["ord", "ordinario"]],
+  rivalsa: [["no", "nessuna"], ["inps", "rivalsa INPS 4%"], ["cassa", "cassa professionale"]]
+};
+function etichettaInc(k){ for (var i = 0; i < F_INC.length; i++) if (F_INC[i][0] === k) return F_INC[i][1]; return k; }
+function tipoInc(k){ for (var i = 0; i < F_INC.length; i++) if (F_INC[i][0] === k) return F_INC[i][2]; return "testo"; }
+function sceltaTesto(k, v){ var L = SCELTE[k] || []; for (var i = 0; i < L.length; i++) if (L[i][0] === v) return L[i][1]; return ""; }
+
+/* ===== stato ===== */
+var S = { utente: null, ana: {}, inc: {}, orig: {}, sporche: {}, eliminati: {}, sel: null, aperto: null, cerca: "", vediArch: false,
+  caricato: false, errore: "", salvando: false };
+
+/* ===== utilità ===== */
+function esc(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+function senzaAccenti(s){ var t = String(s == null ? "" : s); try { t = t.normalize("NFD").replace(/[̀-ͯ]/g, ""); } catch (e){} return t; }
+function pad2(n){ return (n < 10 ? "0" : "") + n; }
+function nomeIntero(a){ return a ? (String(a.cognome || "") + " " + String(a.nome || "")).trim() : ""; }
+function R2(v, dec){ var d = dec == null ? 2 : dec; var n = Number(v); if (!isFinite(n)) return 0; n = Number(n.toPrecision(12)); var f = Math.pow(10, d); return Math.round(n * f + (n >= 0 ? 1e-9 : -1e-9)) / f; }
+function grp(n){ var neg = n < 0; var s = R2(Math.abs(n)).toFixed(2).split("."); var i = s[0], o = ""; while (i.length > 3){ o = "." + i.slice(-3) + o; i = i.slice(0, -3); } return (neg ? "-" : "") + i + o + "," + s[1]; }
+function eur(n){ return "€ " + grp(n); }
+function numTxt(n){ if (n == null || n === "") return ""; var s = String(R2(n, 4)); return s.replace(".", ","); }
+/* numeri scritti a mano: 1234,56 · 1234.56 · 1.234,56 (il meno non entra) */
+function leggiNum(s){
+  var t = String(s == null ? "" : s).replace(/[€\s]/g, "").replace(/-/g, "");
+  if (!t) return null;
+  if (t.indexOf(",") >= 0) t = t.replace(/\./g, "").replace(",", ".");
+  else if ((t.match(/\./g) || []).length > 1) t = t.replace(/\./g, "");
+  var n = parseFloat(t); return isFinite(n) ? n : NaN;
+}
+function oraRoma(){
+  var d = new Date(), o = {};
+  try { new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })
+    .formatToParts(d).forEach(function(p){ o[p.type] = p.value; }); }
+  catch (e){ o = { day: pad2(d.getDate()), month: pad2(d.getMonth() + 1), year: String(d.getFullYear()).slice(2), hour: pad2(d.getHours()), minute: pad2(d.getMinutes()) }; }
+  return o;
+}
+var MESI_FILE = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+function nomeFile(desc, ext){ var o = oraRoma(); return desc + " - " + o.day + MESI_FILE[parseInt(o.month, 10) - 1] + o.year + " - " + REV.replace(" ", "") + " - " + o.hour + "." + o.minute + "." + ext; }
+function oggiTxt(){ var d = new Date(); return pad2(d.getDate()) + "/" + pad2(d.getMonth() + 1) + "/" + d.getFullYear(); }
+function quando(ms){ if (!ms) return ""; var d = new Date(ms); return pad2(d.getDate()) + "/" + pad2(d.getMonth() + 1) + "/" + d.getFullYear() + " alle " + pad2(d.getHours()) + "." + pad2(d.getMinutes()); }
+function dataParti(s){ var m = String(s == null ? "" : s).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? { g: +m[1], m: +m[2], a: +m[3] } : null; }
+function dataValida(s){ var p = dataParti(s); if (!p || p.m < 1 || p.m > 12 || p.g < 1) return false; return p.g <= new Date(p.a, p.m, 0).getDate() && p.a >= 1900 && p.a <= 2100; }
+function dataNum(s){ var p = dataParti(s); return p ? p.a * 10000 + p.m * 100 + p.g : 0; }
+function dataVera(s){ var p = dataParti(s); return (p && dataValida(s)) ? new Date(p.a, p.m - 1, p.g, 12) : (s || ""); }
+function pivaValida(s){
+  s = String(s == null ? "" : s); if (!/^\d{11}$/.test(s)) return false;
+  var t = 0; for (var i = 0; i < 10; i++){ var d = +s.charAt(i); if (i % 2){ d *= 2; if (d > 9) d -= 9; } t += d; }
+  return (10 - t % 10) % 10 === +s.charAt(10);
+}
+function nuovoId(){ return "I" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase(); }
+function toast(msg, colore){
+  var t = document.getElementById("toast"); t.textContent = msg; t.style.background = colore || "#134e4a";
+  t.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(function(){ t.classList.remove("on"); }, 4200);
+}
+function scarica(blob, nome){
+  var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click();
+  setTimeout(function(){ try { URL.revokeObjectURL(a.href); a.remove(); } catch (e){} }, 1500);
+}
+function attesaMax(p, ms){ return new Promise(function(ok, ko){ var t = setTimeout(function(){ ko({ scaduto: true }); }, ms); p.then(function(v){ clearTimeout(t); ok(v); }, function(e){ clearTimeout(t); ko(e); }); }); }
+
+/* ===== calcoli (regole fiscali approvate da Christian il 14/12/2026) =====
+   Compenso massimo: orario = tariffa × tetto di ore; a corpo = importo.
+   Rivalsa: INPS 4% del compenso, oppure contributo della cassa professionale (% del compenso).
+   Forfettario: niente IVA, niente ritenuta; bollo da 2 € su ogni fattura sopra 77,47 € (detto in nota, non sommato).
+   Ordinario: IVA 22% su compenso + rivalsa (o contributo della cassa); ritenuta 20% su compenso + rivalsa INPS 4%,
+   NON sul contributo della cassa professionale. Netto = totale fattura − ritenuta. */
+function calcola(x){
+  var n = function(v){ var k = Number(v); return isFinite(k) && k > 0 ? k : 0; };
+  var orario = x.tipoComp !== "corpo";
+  var compenso = orario ? R2(n(x.tariffa) * n(x.monteOre)) : R2(n(x.importoCorpo));
+  var pct = x.rivalsa === "inps" ? 4 : (x.rivalsa === "cassa" ? n(x.cassaPct) : 0);
+  var rivalsa = R2(compenso * pct / 100);
+  var imponibile = R2(compenso + rivalsa);
+  var ord = x.regime === "ord";
+  var iva = ord ? R2(imponibile * 0.22) : 0;
+  var totale = R2(imponibile + iva);
+  var baseRit = ord ? R2(compenso + (x.rivalsa === "inps" ? rivalsa : 0)) : 0;
+  var ritenuta = R2(baseRit * 0.20);
+  return { orario: orario, compenso: compenso, pct: pct, rivalsa: rivalsa, imponibile: imponibile, iva: iva, totale: totale,
+    baseRit: baseRit, ritenuta: ritenuta, netto: R2(totale - ritenuta), bollo: !ord && imponibile > 77.47 };
+}
+function rivalsaTesto(x){
+  if (x.rivalsa === "inps") return "rivalsa INPS 4%";
+  if (x.rivalsa === "cassa") return "contributo integrativo " + (x.cassaNome ? String(x.cassaNome) : "della cassa professionale") + " " + numTxt(Number(x.cassaPct) || 0) + "%";
+  return "nessuna";
+}
+function clausolaFiscale(x){
+  if (x.regime === "ord"){
+    return "Il Professionista opera in regime ordinario: le fatture sono soggette a IVA al 22% e il Committente opera la ritenuta d'acconto del 20%" +
+      (x.rivalsa === "inps" ? " sul compenso e sulla rivalsa INPS del 4%" : x.rivalsa === "cassa" ? " sul compenso (il contributo integrativo della cassa professionale non è soggetto a ritenuta)" : " sul compenso") + ".";
+  }
+  return "Il Professionista dichiara di operare in regime forfettario (art. 1, commi 54-89, L. 190/2014): le fatture non sono soggette a IVA né a ritenuta d'acconto; su quelle di importo superiore a 77,47 € si applica l'imposta di bollo di 2 €." +
+    (x.rivalsa === "inps" ? " È applicata la rivalsa INPS del 4%." : x.rivalsa === "cassa" ? " È applicato il " + rivalsaTesto(x) + "." : "");
+}
+
+/* ===== controlli sull'incarico ===== */
+function problemiInc(x){
+  var p = [];
+  ["dataContratto", "dataAvvio", "dataConclusione"].forEach(function(k){ if (x[k] && !dataValida(x[k])) p.push("«" + etichettaInc(k) + "» non è una data vera (gg/mm/aaaa)"); });
+  if (dataValida(x.dataAvvio) && dataValida(x.dataConclusione) && dataNum(x.dataConclusione) < dataNum(x.dataAvvio)) p.push("la conclusione viene prima dell'avvio");
+  ["tariffa", "monteOre", "importoCorpo", "cassaPct"].forEach(function(k){ if (x[k] != null && x[k] !== "" && !(isFinite(Number(x[k])) && Number(x[k]) >= 0)) p.push("«" + etichettaInc(k) + "» non è un numero"); });
+  if (x.rivalsa === "cassa" && Number(x.cassaPct) > 100) p.push("il contributo della cassa supera il 100%");
+  return p;
+}
+function avvisiInc(x){
+  var w = [];
+  if (!String(x.oggetto || "").trim()) w.push("manca l'oggetto dell'incarico");
+  if (!x.dataAvvio || !x.dataConclusione) w.push("mancano le date di avvio o di conclusione");
+  if (x.tipoComp !== "corpo" && !(Number(x.tariffa) > 0 && Number(x.monteOre) > 0)) w.push("mancano la tariffa oraria o il tetto di ore");
+  if (x.tipoComp === "corpo" && !(Number(x.importoCorpo) > 0)) w.push("manca l'importo a corpo");
+  if (x.rivalsa === "cassa" && !(Number(x.cassaPct) > 0)) w.push("manca la percentuale del contributo della cassa");
+  return w;
+}
+function avvisiAna(a){
+  var w = [];
+  if (!a) return ["la scheda di Anagrafiche non si trova più: è stata cancellata o non si legge"];
+  if (!a.partitaIva) w.push("in Anagrafiche manca la partita IVA");
+  else if (!pivaValida(a.partitaIva)) w.push("la partita IVA scritta in Anagrafiche non torna (11 cifre e cifra di controllo)");
+  if (!a.cf) w.push("in Anagrafiche manca il codice fiscale");
+  if (!a.piva) w.push("in Anagrafiche la scheda non è più segnata «Titolare P.IVA»");
+  if (a.archiviata) w.push("in Anagrafiche la scheda è archiviata");
+  return w;
+}
+
+/* ===== Firebase ===== */
+/*@@FIREBASE@@*/
+var fbOk = typeof firebase !== "undefined" && firebaseConfig.projectId && firebaseConfig.apiKey;
+var auth = null, db = null;
+if (fbOk){ firebase.initializeApp(firebaseConfig); auth = firebase.auth(); db = firebase.firestore(); }
+function erroreTesto(e){
+  var c = (e && e.code) || "", m = String((e && e.message) || "");
+  if (/permission/i.test(c) || /permission/i.test(m)) return "il database ha negato il permesso (le regole nuove sono pubblicate in console?)";
+  if (/unavailable|deadline|offline/i.test(c + " " + m)) return "non c'è collegamento: riprova quando torna la linea";
+  return "errore del database (" + (c || m || "sconosciuto") + ")";
+}
+
+/* ===== lettura ===== */
+function carica(){
+  S.errore = ""; S.caricato = false; render();
+  return Promise.all([db.collection(COLL_ANA).get(), db.collection(COLL).get()]).then(function(r){
+    var ana = {}, inc = {};
+    r[0].forEach(function(d){ var x = d.data() || {}; x.id = d.id; ana[d.id] = x; });
+    r[1].forEach(function(d){ var x = d.data() || {}; x.id = d.id; inc[d.id] = x; });
+    S.ana = ana; S.inc = inc; S.orig = JSON.parse(JSON.stringify(inc)); S.sporche = {}; S.eliminati = {}; S.caricato = true; render();
+  }).catch(function(e){ S.errore = "Non riesco a leggere i dati: " + erroreTesto(e) + "."; render(); });
+}
+function incDi(anaId){ return Object.keys(S.inc).map(function(k){ return S.inc[k]; }).filter(function(x){ return x.anaId === anaId; })
+  .sort(function(a, b){ return dataNum(b.dataAvvio) - dataNum(a.dataAvvio) || (b.creato || 0) - (a.creato || 0); }); }
+function persone(){
+  var con = {}; Object.keys(S.inc).forEach(function(k){ con[S.inc[k].anaId] = 1; });
+  var q = senzaAccenti(S.cerca).toUpperCase().trim();
+  return Object.keys(S.ana).map(function(k){ return S.ana[k]; }).filter(function(a){
+    if (!a.piva && !con[a.id]) return false;
+    if (a.archiviata && !S.vediArch && !con[a.id]) return false;
+    if (!q) return true;
+    return senzaAccenti(nomeIntero(a) + " " + (a.partitaIva || "") + " " + (a.ragSoc || "") + " " + (a.cf || "")).toUpperCase().indexOf(q) >= 0;
+  }).sort(function(a, b){ return nomeIntero(a).localeCompare(nomeIntero(b)); });
+}
+
+/* ===== modifiche ===== */
+function segnaSporca(id){ S.sporche[id] = 1; aggiornaBarra(); }
+function nuovoIncarico(){
+  var a = S.ana[S.sel]; if (!a) return;
+  var id = nuovoId();
+  S.inc[id] = { id: id, anaId: a.id, nome: nomeIntero(a), oggetto: "", qualifica: "", ambito: "", struttura: "", luogo: "", dataContratto: "", dataAvvio: "", dataConclusione: "",
+    tipoComp: "ora", tariffa: null, monteOre: null, importoCorpo: null, regime: "forf", rivalsa: "no", cassaNome: "", cassaPct: null, note: "", creato: 0, modificato: 0, ver: 0 };
+  S.aperto = id; segnaSporca(id); render();
+  var el = document.querySelector('[data-inc="oggetto"]'); if (el) el.focus();
+}
+function cambiaInc(k, v){
+  var x = S.inc[S.aperto]; if (!x) return;
+  var t = tipoInc(k), nv;
+  if (t === "num"){ nv = leggiNum(v); if (nv !== null && isNaN(nv)) nv = String(v); }
+  else nv = String(v == null ? "" : v);
+  if (x[k] === nv) return;
+  x[k] = nv; x.nome = nomeIntero(S.ana[x.anaId]) || x.nome; segnaSporca(x.id);
+}
+function eliminaInc(id){
+  var x = S.inc[id]; if (!x) return;
+  var c = calcola(x);
+  if (!window.confirm("ELIMINARE l'incarico «" + (x.oggetto || "senza oggetto") + "» di " + (nomeIntero(S.ana[x.anaId]) || x.nome || "?") +
+      (x.dataAvvio ? " (dal " + x.dataAvvio + (x.dataConclusione ? " al " + x.dataConclusione : "") + ")" : "") + ", compenso massimo " + eur(c.compenso) + "?\n\n" +
+      "Si cancella dall'archivio quando premi 💾 Salva. Fino ad allora si recupera ricaricando la pagina.")) return;
+  if (S.orig[id]) S.eliminati[id] = 1;
+  delete S.inc[id]; delete S.sporche[id]; if (S.aperto === id) S.aperto = null;
+  aggiornaBarra(); render();
+}
+function annullaInc(id){
+  if (!S.sporche[id]) return;
+  if (!window.confirm("Rimettere l'incarico com'era all'ultimo salvataggio?")) return;
+  if (S.orig[id]) S.inc[id] = JSON.parse(JSON.stringify(S.orig[id])); else { delete S.inc[id]; S.aperto = null; }
+  delete S.sporche[id]; render();
+}
+function pulisci(x){
+  var o = {}; o.id = x.id; o.anaId = String(x.anaId || ""); o.nome = String(x.nome || "");
+  F_INC.forEach(function(f){ var k = f[0], v = x[k];
+    if (f[2] === "num") o[k] = (v === null || v === undefined || v === "" || !isFinite(Number(v))) ? null : Number(v);
+    else o[k] = String(v == null ? "" : v).replace(/^\s+|\s+$/g, ""); });
+  o.creato = x.creato || 0; o.modificato = x.modificato || 0; o.ver = x.ver || 0;
+  return JSON.parse(JSON.stringify(o));
+}
+function salva(){
+  if (S.salvando) return;
+  var ids = Object.keys(S.sporche), del = Object.keys(S.eliminati);
+  if (!ids.length && !del.length){ toast("Niente da salvare."); return; }
+  var bloc = [];
+  ids.forEach(function(id){ var x = S.inc[id]; var p = problemiInc(x); if (p.length) bloc.push((nomeIntero(S.ana[x.anaId]) || x.nome) + " — " + (x.oggetto || "incarico senza oggetto") + ": " + p.join("; ")); });
+  if (bloc.length){ window.alert("⚠️ Non salvo: prima sistema questi incarichi.\n\n• " + bloc.join("\n• ")); return; }
+  S.salvando = true; aggiornaBarra();
+  var b = db.batch(), ora = Date.now();
+  ids.forEach(function(id){ var x = S.inc[id]; x.modificato = ora; if (!x.creato) x.creato = ora; x.ver = (x.ver || 0) + 1; b.set(db.collection(COLL).doc(id), pulisci(x)); });
+  del.forEach(function(id){ b["delete"](db.collection(COLL).doc(id)); });
+  attesaMax(b.commit(), 10000).then(function(){
+    ids.forEach(function(id){ S.orig[id] = JSON.parse(JSON.stringify(S.inc[id])); });
+    del.forEach(function(id){ delete S.orig[id]; });
+    S.sporche = {}; S.eliminati = {}; S.salvando = false; render();
+    toast("✓ Salvato nell'archivio: " + ids.length + (ids.length === 1 ? " incarico" : " incarichi") + (del.length ? ", " + del.length + " eliminati" : "") + ".", "#15803d");
+  }).catch(function(e){
+    S.salvando = false;
+    ids.forEach(function(id){ if (S.orig[id]){ S.inc[id].ver = S.orig[id].ver; S.inc[id].modificato = S.orig[id].modificato; } else { S.inc[id].creato = 0; S.inc[id].ver = 0; } });
+    render();
+    window.alert("⚠️ NIENTE SALVATO: " + (e && e.scaduto ? "il database non ha risposto entro 10 secondi (linea caduta?)" : erroreTesto(e)) + ".\n\nLe modifiche sono ancora qui a video: non chiudere la pagina e riprova col 💾.");
+  });
+}
+
+/* ===== modello Word (in questo browser e nel backup) ===== */
+function modLeggi(){ try { var s = localStorage.getItem(LS_MOD); return s ? JSON.parse(s) : null; } catch (e){ return null; } }
+function modScrivi(o){ try { localStorage.setItem(LS_MOD, JSON.stringify(o)); return true; } catch (e){ return false; } }
+function ab2b64(buf){ var b = new Uint8Array(buf), s = "", k = 0x8000; for (var i = 0; i < b.length; i += k) s += String.fromCharCode.apply(null, b.subarray(i, i + k)); return btoa(s); }
+function b642ab(b64){ var s = atob(b64), b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; }
+function caricaModello(poi){
+  scegliFile(function(f){
+    if (!/\.docx$/i.test(f.name)){ window.alert("⚠️ Serve un documento Word .docx."); return; }
+    var r = new FileReader();
+    r.onload = function(){
+      var buf = r.result;
+      if (typeof JSZip === "undefined"){ window.alert("La libreria per i documenti Word non si è caricata: riprova tra qualche secondo."); return; }
+      JSZip.loadAsync(buf).then(function(z){
+        if (!z.file("word/document.xml")) throw new Error("non è un documento Word valido");
+        var vecchio = modLeggi();
+        if (vecchio && !window.confirm("Sostituire il modello «" + vecchio.nome + "» con «" + f.name + "»?")) return;
+        if (!modScrivi({ nome: f.name, b64: ab2b64(buf), quando: Date.now() })){ window.alert("⚠️ Il modello NON è stato memorizzato: il browser non ha più spazio (o è in navigazione privata)."); return; }
+        toast("✓ Modello memorizzato: " + f.name, "#15803d"); render(); if (poi) poi();
+      }).catch(function(e){ window.alert("⚠️ Il file non si legge come documento Word (" + (e && e.message ? e.message : "errore") + "). Non ho memorizzato niente."); });
+    };
+    r.readAsArrayBuffer(f);
+  }, ".docx");
+}
+/* segnaposto: stessi nomi e stessa forma di Collaboratori e Dipendenti (canonSegn) */
+var SEGN_COLLEG = { DI: 1, DEL: 1, DELLO: 1, DELLA: 1, DELL: 1, DEI: 1, DEGLI: 1, DELLE: 1, DA: 1, DAL: 1, DALLA: 1, IL: 1, LO: 1, LA: 1, L: 1, I: 1, GLI: 1, LE: 1, E: 1, ED: 1 };
+var SEGN_SINON = { INDIRIZZO_RESIDENZA: "IND_RESIDENZA", INDIRIZZO_DOMICILIO: "IND_DOMICILIO", CF: "CODICE_FISCALE", C_F: "CODICE_FISCALE",
+  CAP_RES: "CAP_RESIDENZA", CAP_DOM: "CAP_DOMICILIO", IND_RES: "IND_RESIDENZA", IND_DOM: "IND_DOMICILIO", LUOGO_RES: "LUOGO_RESIDENZA", LUOGO_DOM: "LUOGO_DOMICILIO",
+  DATA_INIZIO: "DATA_AVVIO", DATA_FINE: "DATA_CONCLUSIONE", INDIRIZZO_EMAIL: "EMAIL", E_MAIL: "EMAIL", MAIL: "EMAIL",
+  P_IVA: "PARTITA_IVA", PIVA: "PARTITA_IVA", P_I: "PARTITA_IVA", COMPENSO: "COMPENSO_MASSIMO", TOTALE: "TOTALE_FATTURA", ORE: "MONTE_ORE", TARIFFA: "TARIFFA_ORARIA" };
+function canonSegn(s){
+  var u = senzaAccenti(String(s || "")).toUpperCase(), t = "";
+  for (var i = 0; i < u.length; i++){ var c = u.charAt(i); t += ((c >= "A" && c <= "Z") || (c >= "0" && c <= "9")) ? c : "_"; }
+  var p = t.split("_"), q = []; for (var j = 0; j < p.length; j++) if (p[j] !== "" && !SEGN_COLLEG[p[j]]) q.push(p[j]);
+  var n = q.join("_"); return SEGN_SINON[n] || n;
+}
+function normalizzaSegnaposto(xml){
+  return xml.replace(/\{\{((?:[^<>{}]|<[^>]*>)*?)\}\}/g, function(tutto, dentro){
+    if (dentro.indexOf("</w:p>") >= 0 || dentro.indexOf("<w:p ") >= 0 || dentro.indexOf("<w:tbl") >= 0) return tutto;
+    var piano = dentro.replace(/<[^>]*>/g, "").replace(/&apos;|&#39;/g, "'").replace(/^\s+|\s+$/g, "");
+    if (piano.length > 0 && piano.length <= 60 && /^[A-Za-z0-9À-ÿ _'’.\-]+$/.test(piano)){ var cn = canonSegn(piano); if (cn) return "{{" + cn + "}}"; }
+    return tutto;
+  });
+}
+function segnRimasti(xml){ var txt = xml.replace(/<[^>]*>/g, ""), rr = txt.match(/\{\{[^{}]{1,80}\}\}/g) || [], out = []; rr.forEach(function(r){ if (out.indexOf(r) < 0) out.push(r); }); return out; }
+function escXML(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;"); }
+function mappaSegn(x){
+  var a = S.ana[x.anaId] || {}, c = calcola(x), ord = x.regime === "ord";
+  var cifra = function(v){ return v === null || v === undefined || v === "" ? "" : grp(Number(v)); };
+  return {
+    COGNOME: a.cognome || "", NOME: a.nome || "", NOMINATIVO: nomeIntero(a), SESSO: a.sesso || "", DATA_NASCITA: a.dataNascita || "", LUOGO_NASCITA: a.luogoNascita || "",
+    CODICE_FISCALE: a.cf || "", EMAIL: a.email || "", IND_RESIDENZA: a.indRes || "", CAP_RESIDENZA: a.capRes || "", LUOGO_RESIDENZA: a.luogoRes || "",
+    IND_DOMICILIO: a.indDom || "", CAP_DOMICILIO: a.capDom || "", LUOGO_DOMICILIO: a.luogoDom || "",
+    PARTITA_IVA: a.partitaIva || "", RAGIONE_SOCIALE: a.ragSoc || "", PEC: a.pec || "",
+    OGGETTO: x.oggetto || "", QUALIFICA: x.qualifica || "", AMBITO: x.ambito || "", STRUTTURA: x.struttura || "", LUOGO_LAVORO: x.luogo || "",
+    DATA_CONTRATTO: x.dataContratto || "", DATA_AVVIO: x.dataAvvio || "", DATA_CONCLUSIONE: x.dataConclusione || "",
+    TIPO_COMPENSO: c.orario ? "orario" : "a corpo", TARIFFA_ORARIA: c.orario ? cifra(x.tariffa) : "", MONTE_ORE: c.orario ? numTxt(x.monteOre) : "",
+    IMPORTO_CORPO: c.orario ? "" : cifra(x.importoCorpo), COMPENSO_MASSIMO: grp(c.compenso),
+    REGIME: ord ? "ordinario" : "forfettario", RIVALSA: rivalsaTesto(x), PERC_RIVALSA: numTxt(c.pct), IMPORTO_RIVALSA: grp(c.rivalsa), IMPONIBILE: grp(c.imponibile),
+    IVA: ord ? "22%" : "non applicata (regime forfettario)", IMPORTO_IVA: grp(c.iva), RITENUTA: ord ? "20%" : "non applicata (regime forfettario)",
+    IMPORTO_RITENUTA: grp(c.ritenuta), TOTALE_FATTURA: grp(c.totale), NETTO: grp(c.netto), CLAUSOLA_FISCALE: clausolaFiscale(x),
+    NOTE: x.note || "", DATA_OGGI: oggiTxt()
+  };
+}
+function generaContratto(id){
+  var x = S.inc[id]; if (!x) return;
+  if (typeof JSZip === "undefined"){ window.alert("La libreria per i documenti Word non si è caricata: riprova tra qualche secondo."); return; }
+  var m = modLeggi();
+  if (!m){ if (window.confirm("Non c'è ancora il modello Word del contratto in questo browser.\n\nLo carico adesso? (un file .docx con i segnaposto {{COGNOME}}, {{PARTITA_IVA}}, {{COMPENSO_MASSIMO}}…)")) caricaModello(function(){ generaContratto(id); }); return; }
+  var mp = mappaSegn(x);
+  JSZip.loadAsync(b642ab(m.b64)).then(function(zip){
+    var nomi = Object.keys(zip.files).filter(function(n){ return /^word\/(document|header\d*|footer\d*)\.xml$/.test(n); });
+    return Promise.all(nomi.map(function(n){ return zip.file(n).async("string"); })).then(function(testi){
+      var presenti = {}, trovati = 0;
+      testi = testi.map(function(t){ t = normalizzaSegnaposto(t); Object.keys(mp).forEach(function(k){ if (t.indexOf("{{" + k + "}}") >= 0) presenti[k] = 1; }); return t; });
+      var vuoti = Object.keys(presenti).filter(function(k){ return String(mp[k]).replace(/^\s+|\s+$/g, "") === ""; });
+      var dopo = testi.map(function(t){ Object.keys(presenti).forEach(function(k){ t = t.split("{{" + k + "}}").join(escXML(mp[k])); }); return t; });
+      var resti = []; dopo.forEach(function(t){ segnRimasti(t).forEach(function(r){ if (resti.indexOf(r) < 0) resti.push(r); }); });
+      trovati = Object.keys(presenti).length;
+      if (!trovati){ window.alert("⚠️ Nel modello «" + m.nome + "» non ho trovato nessun segnaposto {{…}}: controlla di aver caricato il modello giusto."); return; }
+      if (vuoti.length || resti.length){
+        var msg = "Prima di scaricare il contratto:\n";
+        if (vuoti.length) msg += "\n• resteranno VUOTI questi dati (non compilati): " + vuoti.join(", ");
+        if (resti.length) msg += "\n• nel modello ci sono segnaposto che l'app non conosce e resteranno scritti così: " + resti.join(", ");
+        msg += "\n\nOK = genera lo stesso · Annulla = non generare (completa i dati o correggi il modello)";
+        if (!window.confirm(msg)){ toast("Contratto non generato (annullato da te)."); return; }
+      }
+      nomi.forEach(function(n, i){ zip.file(n, dopo[i]); });
+      return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }).then(function(blob){
+        var a = S.ana[x.anaId] || {};
+        var anno = (dataParti(x.dataAvvio) || dataParti(x.dataContratto) || { a: new Date().getFullYear() }).a;
+        scarica(blob, nomeFile("Contratto P.IVA " + (String(a.cognome || x.nome || "SENZA NOME").toUpperCase() + " " + String(a.nome || "").toUpperCase()).trim() + " " + anno, "docx"));
+        toast("✓ Contratto scaricato (" + trovati + " dati compilati).", "#15803d");
+      });
+    });
+  }).catch(function(e){ window.alert("⚠️ Contratto non generato: " + (e && e.message ? e.message : "errore") + "."); });
+}
+
+/* ===== backup e ripristino ===== */
+function backup(){
+  if (Object.keys(S.sporche).length || Object.keys(S.eliminati).length){ if (!window.confirm("Ci sono modifiche non salvate: il backup prende l'ARCHIVIO (com'era all'ultimo 💾), non quello che vedi a video. Continuo?")) return; }
+  var dati = Object.keys(S.orig).sort().map(function(k){ return pulisci(S.orig[k]); });
+  var m = modLeggi();
+  var o = { __app: "Titolari P.IVA", __schema: SCHEMA, __rev: REV, __creato: new Date().toISOString(), incarichi: dati, modello: m ? { nome: m.nome, b64: m.b64 } : null };
+  scarica(new Blob([JSON.stringify(o, null, 1)], { type: "application/json" }), nomeFile("Backup Titolari P.IVA", "json"));
+  toast("✓ Backup scaricato: " + dati.length + " incarichi" + (m ? " e il modello Word." : "."), "#15803d");
+}
+function controllaBackup(o){
+  var mot = [];
+  if (!o || typeof o !== "object" || Array.isArray(o)) return ["non è un backup di Titolari P.IVA"];
+  if (o.__app !== "Titolari P.IVA") mot.push("non è un backup di Titolari P.IVA (è di «" + (o.__app || o.formato || "?") + "»)");
+  if (typeof o.__schema !== "number") mot.push("manca il numero di versione dei dati");
+  else if (o.__schema > SCHEMA) mot.push("è di una versione più nuova dell'app (" + o.__schema + "): non so leggerlo");
+  if (!Array.isArray(o.incarichi)) mot.push("non contiene l'elenco degli incarichi");
+  else o.incarichi.forEach(function(x, i){
+    if (mot.length > 6) return;
+    if (!x || typeof x !== "object"){ mot.push("l'incarico n. " + (i + 1) + " non è valido"); return; }
+    if (typeof x.id !== "string" || !x.id || x.id.indexOf("/") >= 0) mot.push("l'incarico n. " + (i + 1) + " non ha un identificativo valido");
+    if (typeof x.anaId !== "string" || !x.anaId) mot.push("l'incarico n. " + (i + 1) + " non dice di quale persona è");
+  });
+  if (o.modello != null && (typeof o.modello !== "object" || typeof o.modello.b64 !== "string")) mot.push("il modello Word dentro il file è rovinato");
+  return mot;
+}
+function ripristina(file){
+  var r = new FileReader();
+  r.onload = function(){
+    var o; try { o = JSON.parse(r.result); } catch (e){ window.alert("⚠️ Il file non è un JSON leggibile. NON ho toccato niente."); return; }
+    var mot = controllaBackup(o);
+    if (mot.length){ window.alert("⚠️ Backup rifiutato:\n\n• " + mot.join("\n• ") + "\n\nNON ho toccato niente: l'archivio è rimasto com'era."); return; }
+    var n = o.incarichi.length;
+    if (!window.confirm("Ripristino del backup del " + (o.__creato ? quando(Date.parse(o.__creato)) : "?") + ": " + n + " incarichi" + (o.modello ? " e il modello Word «" + o.modello.nome + "»" : "") + ".\n\nGli incarichi del file RISCRIVONO quelli con lo stesso identificativo; quelli che nel file non ci sono restano dove sono (il ripristino non cancella niente).\n\nContinuo?")) return;
+    if (!window.confirm("Ultimo controllo: hai fatto un 📥 Backup di ADESSO? È l'unico modo per tornare indietro.\n\nRipristino?")) return;
+    var b = db.batch(); o.incarichi.forEach(function(x){ b.set(db.collection(COLL).doc(x.id), pulisci(x)); });
+    attesaMax(b.commit(), 15000).then(function(){
+      var msg = "✓ Ripristinati " + n + " incarichi.";
+      if (o.modello){ if (modScrivi({ nome: o.modello.nome, b64: o.modello.b64, quando: Date.now() })) msg += " Rimesso anche il modello Word."; else msg += " ⚠️ Il modello Word NON si è potuto rimettere (spazio del browser)."; }
+      window.alert(msg + " Rileggo l'archivio."); carica();
+    }).catch(function(e){ window.alert("⚠️ Ripristino NON riuscito: " + (e && e.scaduto ? "il database non ha risposto" : erroreTesto(e)) + ". L'archivio può essere rimasto com'era: rileggilo e controlla."); carica(); });
+  };
+  r.readAsText(file);
+}
+function scegliFile(f, acc){ var i = document.createElement("input"); i.type = "file"; i.accept = acc || ".json,application/json"; i.onchange = function(){ if (i.files && i.files[0]) f(i.files[0]); }; i.click(); }
+
+/* ===== Report Excel A4 (standard di Christian del 12/12/2026, §10.9) — rev 9: stesso modulo di Fogli ore rev 38 / Dipendenti ver238, ES5, ExcelJS caricata solo al clic ===== */
+var XA4_URL="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+var _xa4P=null;
+function xa4Carica(){
+  if(window.ExcelJS)return Promise.resolve(window.ExcelJS);
+  if(_xa4P)return _xa4P;
+  _xa4P=new Promise(function(ok,ko){var s=document.createElement("script");s.src=XA4_URL;s.onload=function(){window.ExcelJS?ok(window.ExcelJS):ko(new Error("ExcelJS non caricata"))};s.onerror=function(){_xa4P=null;ko(new Error("Non riesco a scaricare la libreria Excel: controlla la linea e riprova."))};document.head.appendChild(s)});
+  return _xa4P;
+}
+var XA4_FMT={testo:"@",ore:"#,##0.00",euro:"€ #,##0.00",perc:"0.00%",intero:"#,##0",data:"dd/mm/yy",dec3:"#,##0.000"};
+var XA4_COL={blu:"FF1F4E82",bluChiaro:"FFEAF1F9",alt:"FFF5F8FC",gruppo:"FFDCE7F5",subtot:"FFEEF3FA",tot:"FFFFF2C2",bordo:"FFB5C9E3",bordoTot:"FF1F4E82",tit:"FF0E3460",grigio:"FF475569"};
+function xa4Report(opz){
+  return xa4Carica().then(function(EJ){
+    var wb=new EJ.Workbook();wb.creator="Christian";wb.lastModifiedBy="Christian";wb.company="Spazio Ireos Soc. Coop. Sociale";wb.title=opz.titolo||"";wb.subject=opz.soggetto||"";wb.created=new Date();wb.modified=new Date();
+    (opz.fogli||[]).forEach(function(F){xa4Foglio(wb,opz,F)});
+    return wb.xlsx.writeBuffer();
+  }).then(function(buf){
+    var blob=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+    var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=opz.file;document.body.appendChild(a);a.click();
+    setTimeout(function(){try{URL.revokeObjectURL(a.href);a.remove()}catch(e){}},1500);
+    return true;
+  });
+}
+function xa4Nome(n){n=String(n||"Foglio").replace(/[\\\/\?\*\[\]:]/g," ").trim();return n.slice(0,31)||"Foglio"}
+function xa4Foglio(wb,opz,F){
+  var cols=F.colonne||[];var nc=Math.max(1,cols.length);
+  var largTot=0;cols.forEach(function(c){largTot+=(c.larg||12)});
+  var orient=F.orient&&F.orient!=="auto"?F.orient:(largTot>110?"landscape":"portrait");
+  var ws=wb.addWorksheet(xa4Nome(F.nome),{properties:{defaultRowHeight:16},views:[{state:"frozen",ySplit:0,showGridLines:false}]});
+  ws.pageSetup={paperSize:9,orientation:orient,fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,margins:{left:0.4,right:0.4,top:0.55,bottom:0.6,header:0.25,footer:0.3}};
+  ws.headerFooter={oddFooter:"&L&8Spazio Ireos Soc. Coop. Sociale — "+String(opz.titolo||"").replace(/&/g,"&&")+"&R&8Pagina &P di &N",evenFooter:"&L&8Spazio Ireos Soc. Coop. Sociale&R&8Pagina &P di &N"};
+  cols.forEach(function(c,i){ws.getColumn(i+1).width=c.larg||12});
+  var r=1;
+  var tit=ws.getRow(r);tit.getCell(1).value=F.titolo||opz.titolo||"";tit.getCell(1).font={name:"Calibri",size:15,bold:true,color:{argb:XA4_COL.tit}};tit.height=22;ws.mergeCells(r,1,r,nc);r++;
+  if(F.sottotitolo||opz.sottotitolo){var st=ws.getRow(r);st.getCell(1).value=F.sottotitolo||opz.sottotitolo;st.getCell(1).font={name:"Calibri",size:11,bold:true,color:{argb:XA4_COL.blu}};st.getCell(1).alignment={wrapText:true,vertical:"top"};st.height=Math.max(16,15*Math.ceil(String(F.sottotitolo||opz.sottotitolo).length/Math.max(40,largTot*1.05)));ws.mergeCells(r,1,r,nc);r++}
+  var info=ws.getRow(r);info.getCell(1).value=(opz.rif?opz.rif+" · ":"")+"Spazio Ireos Soc. Coop. Sociale · creato il "+xa4Oggi();info.getCell(1).font={name:"Calibri",size:9,italic:true,color:{argb:XA4_COL.grigio}};ws.mergeCells(r,1,r,nc);r++;
+  r++;
+  var hr=r;var hrow=ws.getRow(r);
+  cols.forEach(function(c,i){var cell=hrow.getCell(i+1);cell.value=c.tit;cell.font={name:"Calibri",size:10,bold:true,color:{argb:"FFFFFFFF"}};cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:XA4_COL.blu}};cell.alignment={horizontal:"center",vertical:"middle",wrapText:true};cell.border=xa4Bordi(XA4_COL.blu)});
+  hrow.height=Math.max(20,14*xa4Righe(cols));
+  ws.views=[{state:"frozen",ySplit:hr,showGridLines:false}];
+  ws.pageSetup.printTitlesRow=hr+":"+hr;
+  r++;var alt=0;
+  (F.righe||[]).forEach(function(R){
+    var row=ws.getRow(r);var t=R.t||"dato";
+    if(R.salto&&r>hr+1){try{ws.getRow(r-1).addPageBreak()}catch(e){}}
+    var fill=null;if(t==="dato"){fill=R.fondo||((alt%2)?XA4_COL.alt:null);alt++}else if(t==="gruppo")fill=XA4_COL.gruppo;else if(t==="subtot")fill=XA4_COL.subtot;else if(t==="totale")fill=XA4_COL.tot;else alt=0;
+    if(t==="gruppo"||t==="totale"||t==="subtot")alt=0;
+    for(var i=0;i<nc;i++){var c=cols[i]||{};var v=R.c[i];var cell=row.getCell(i+1);
+      if(v===undefined||v===null||v==="")cell.value=null;else cell.value=v;
+      var tipo=c.tipo||"testo";
+      if(v instanceof Date)cell.numFmt=XA4_FMT.data;else if(typeof v==="number")cell.numFmt=(tipo==="data"||tipo==="testo")?"General":XA4_FMT[tipo];   
+      var sc=(R.stili&&R.stili[i])||null;
+      cell.font={name:"Calibri",size:(F.compatta?9:10),bold:(t!=="dato"&&t!=="nota")||!!(sc&&sc.grassetto),italic:(t==="nota"),color:{argb:(sc&&sc.colore)||(t==="totale"?"FF3A2E00":(t==="nota"?XA4_COL.grigio:"FF111111"))}};
+      cell.alignment=(t!=="dato"&&!R.unisciDa&&typeof v==="string")?{vertical:"middle",wrapText:false,horizontal:"left"}:{vertical:"top",wrapText:(tipo==="testo"),horizontal:c.al||((tipo==="testo")?"left":"right")};
+      var fz=(sc&&sc.fondo)||fill;
+      if(fz)cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:fz}};
+      cell.border=(t==="totale")?{top:{style:"medium",color:{argb:XA4_COL.bordoTot}},bottom:{style:"medium",color:{argb:XA4_COL.bordoTot}},left:{style:"thin",color:{argb:XA4_COL.bordo}},right:{style:"thin",color:{argb:XA4_COL.bordo}}}:xa4Bordi(XA4_COL.bordo);
+      if(R.note&&R.note[i])cell.note={texts:[{text:String(R.note[i])}],editAs:"oneCells"};
+    }
+    if((t==="gruppo"||t==="subtot")&&R.unisci){ws.mergeCells(r,1,r,nc)}
+    if(F.compatta&&t==="dato")row.height=13;
+    if(R.unisciDa&&R.unisciDa<nc){var lw=0;for(var u=R.unisciDa-1;u<nc;u++)lw+=(cols[u]&&cols[u].larg)||12;ws.mergeCells(r,R.unisciDa,r,nc);row.getCell(R.unisciDa).alignment={vertical:"top",wrapText:true,horizontal:"left"};row.height=Math.max(15,13.5*Math.ceil(String(R.c[R.unisciDa-1]||"").length/Math.max(20,lw*1.05)))}
+    r++;
+  });
+  if(F.note&&F.note.length){r++;F.note.forEach(function(n){var nr=ws.getRow(r);nr.getCell(1).value=n;nr.getCell(1).font={name:"Calibri",size:9,italic:true,color:{argb:XA4_COL.grigio}};nr.getCell(1).alignment={wrapText:true,vertical:"top"};ws.mergeCells(r,1,r,nc);nr.height=Math.max(14,13*Math.ceil(String(n).length/Math.max(40,largTot*1.1)));r++})}
+  ws.pageSetup.printArea="A1:"+xa4Lettera(nc)+(r-1);
+  return ws;
+}
+function xa4Righe(cols){var m=1;cols.forEach(function(c){var w=Math.max(4,(c.larg||12)-1);var n=String(c.tit||"").split("\n").reduce(function(a,p){return a+Math.max(1,Math.ceil(p.length/w))},0);if(n>m)m=n});return Math.min(m,5)}
+function xa4Bordi(col){var b={style:"thin",color:{argb:col}};return {top:b,left:b,bottom:b,right:b}}
+function xa4Lettera(n){var s="";while(n>0){var m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s}
+function xa4Oggi(){var d=new Date();function p(n){return (n<10?"0":"")+n}return p(d.getDate())+"/"+p(d.getMonth()+1)+"/"+String(d.getFullYear()).slice(-2)}
+/* ===== fine modulo Report Excel A4 ===== */
+
+/* ver238: aiuti per gli Excel di Dipendenti. Numeri veri (ore a tre decimali come nell'app, euro con due), date gg/mm/aa. */
+var XD_RIF = "C.F./P.IVA 06314390961";
+
+
+/* ===== Excel A4: elenco degli incarichi (§10.9) ===== */
+function excel(){
+  var lista = Object.keys(S.orig).map(function(k){ return S.orig[k]; }).sort(function(a, b){
+    var na = nomeIntero(S.ana[a.anaId]) || a.nome || "", nb = nomeIntero(S.ana[b.anaId]) || b.nome || "";
+    return na.localeCompare(nb) || dataNum(a.dataAvvio) - dataNum(b.dataAvvio);
+  });
+  if (!lista.length){ window.alert("Nell'archivio non c'è ancora nessun incarico salvato."); return; }
+  var colonne = [
+    { tit: "Titolare", larg: 22 }, { tit: "Partita IVA", larg: 13 }, { tit: "Oggetto dell'incarico", larg: 28 },
+    { tit: "Avvio", larg: 9, tipo: "data" }, { tit: "Conclusione", larg: 10, tipo: "data" }, { tit: "Compenso", larg: 9 },
+    { tit: "€/ora", larg: 9, tipo: "euro" }, { tit: "Ore", larg: 7, tipo: "ore" }, { tit: "Compenso massimo", larg: 12, tipo: "euro" },
+    { tit: "Regime", larg: 11 }, { tit: "Rivalsa / cassa", larg: 11, tipo: "euro" }, { tit: "IVA", larg: 11, tipo: "euro" },
+    { tit: "Totale fattura", larg: 12, tipo: "euro" }, { tit: "Ritenuta", larg: 11, tipo: "euro" }, { tit: "Netto da pagare", larg: 12, tipo: "euro" }
+  ];
+  var T = { comp: 0, riv: 0, iva: 0, tot: 0, rit: 0, net: 0 };
+  var righe = lista.map(function(x){
+    var a = S.ana[x.anaId] || {}, c = calcola(x);
+    T.comp += c.compenso; T.riv += c.rivalsa; T.iva += c.iva; T.tot += c.totale; T.rit += c.ritenuta; T.net += c.netto;
+    return { c: [nomeIntero(a) || x.nome || "", a.partitaIva || "", x.oggetto || "", dataVera(x.dataAvvio), dataVera(x.dataConclusione), c.orario ? "orario" : "a corpo",
+      c.orario && Number(x.tariffa) > 0 ? Number(x.tariffa) : "", c.orario && Number(x.monteOre) > 0 ? Number(x.monteOre) : "", c.compenso,
+      x.regime === "ord" ? "ordinario" : "forfettario", c.rivalsa, c.iva, c.totale, c.ritenuta, c.netto] };
+  });
+  righe.push({ t: "totale", c: ["TOTALE (" + lista.length + (lista.length === 1 ? " incarico)" : " incarichi)"), "", "", "", "", "", "", "", R2(T.comp), "", R2(T.riv), R2(T.iva), R2(T.tot), R2(T.rit), R2(T.net)] });
+  xa4Report({ file: nomeFile("Incarichi titolari P.IVA", "xlsx"), titolo: "Incarichi dei titolari di partita IVA — Spazio Ireos", soggetto: "Incarichi P.IVA", rif: "C.F./P.IVA 06314390961",
+    fogli: [{ nome: "Incarichi", sottotitolo: "Dati al " + xa4Oggi() + " · in ordine di titolare e di avvio", orient: "landscape", colonne: colonne, righe: righe,
+      note: ["Forfettario: niente IVA né ritenuta; su ogni fattura sopra 77,47 € si aggiunge il bollo da 2 € (non compreso qui). Ordinario: IVA 22% su compenso e rivalsa o contributo della cassa; ritenuta 20% su compenso e rivalsa INPS 4%, non sul contributo della cassa."] }] })
+    .catch(function(e){ window.alert("⚠️ Excel non creato: " + (e && e.message ? e.message : "errore") + "."); });
+}
+
+/* ===== disegno ===== */
+function aggiornaBarra(){
+  var n = Object.keys(S.sporche).length + Object.keys(S.eliminati).length, b = document.getElementById("btnSalva");
+  if (b){ b.disabled = !n || S.salvando; b.textContent = S.salvando ? "Salvo…" : (n ? "💾 Salva (" + n + ")" : "💾 Salva"); b.classList.toggle("acceso", !!n); }
+}
+function apriModale(h){ document.getElementById("modale-corpo").innerHTML = h; document.getElementById("modale").classList.add("on"); }
+function chiudiModale(){ document.getElementById("modale").classList.remove("on"); }
+function rigaPersona(a){
+  var n = incDi(a.id).length, mod = incDi(a.id).some(function(x){ return S.sporche[x.id]; }) ? '<span class="pall" title="Modifiche non salvate">●</span>' : "";
+  var att = avvisiAna(a).length ? '<span class="att-mini" title="Da controllare in Anagrafiche">⚠</span>' : "";
+  return '<button class="voce' + (S.sel === a.id ? " sel" : "") + (a.archiviata ? " arch" : "") + '" data-id="' + esc(a.id) + '"><span class="v-nome">' + (esc(nomeIntero(a)) || "<i>(senza nome)</i>") + '</span>' +
+    '<span class="v-sotto">' + esc(a.partitaIva ? "P.IVA " + a.partitaIva : "P.IVA mancante") + ' · ' + n + (n === 1 ? " incarico" : " incarichi") + att + mod + '</span></button>';
+}
+function sd(lbl, v){ return '<div class="sd">' + esc(lbl) + '<b>' + esc(v || "—") + '</b></div>'; }
+function htmlScheda(a){
+  if (!a) return '<div class="vuota">Scegli un titolare di partita IVA dall\'elenco.<br><br>L\'elenco mostra le persone che in <b>Anagrafiche</b> hanno la spunta «Titolare P.IVA». Per aggiungerne una, aprila in Anagrafiche, metti la spunta, scrivi la partita IVA e premi 💾 Salva lì.</div>';
+  var h = '<div class="sch-testa"><span class="sch-nome">' + esc(nomeIntero(a)) + '</span>' + (a.archiviata ? '<span class="tag-arch">ARCHIVIATA</span>' : '') + '</div>';
+  h += '<div class="nota-ana">Dati da <b>Anagrafiche</b> (grigi: si cambiano solo lì).</div>';
+  h += '<div class="sch-dati">' + sd("Partita IVA", a.partitaIva) + sd("Ragione sociale", a.ragSoc) + sd("Codice fiscale", a.cf) + sd("PEC", a.pec) + sd("Email", a.email) +
+    sd("Nascita", (a.dataNascita || "") + (a.luogoNascita ? " · " + a.luogoNascita : "")) + sd("Residenza", [a.indRes, a.capRes, a.luogoRes].filter(Boolean).join(" · ")) +
+    sd("Domicilio", [a.indDom, a.capDom, a.luogoDom].filter(Boolean).join(" · ")) + '</div>';
+  var w = avvisiAna(a); if (w.length) h += '<div class="avv avv-giallo"><b>Da controllare in Anagrafiche:</b> ' + w.map(esc).join(" · ") + '</div>';
+  var lista = incDi(a.id);
+  h += '<div class="inc-testa"><h2>Incarichi (' + lista.length + ')</h2><button class="btn btn-teal" id="btnNuovoInc">➕ Nuovo incarico</button></div>';
+  if (!lista.length) h += '<div class="vuota">Nessun incarico. Premi <b>➕ Nuovo incarico</b>.</div>';
+  lista.forEach(function(x){ h += htmlIncarico(x); });
+  return h;
+}
+function campoInc(x, f){
+  var k = f[0], t = f[2], v = x[k];
+  var lab = '<span>' + esc(f[1]) + '</span>';
+  if (t === "area") return '<label class="fld fld-largo">' + lab + '<textarea data-inc="' + k + '" rows="2">' + esc(v || "") + '</textarea></label>';
+  if (t === "scelta") return '<label class="fld">' + lab + '<select data-inc="' + k + '">' + SCELTE[k].map(function(o){ return '<option value="' + o[0] + '"' + (v === o[0] ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></label>';
+  if (t === "num") return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(typeof v === "number" ? numTxt(v) : (v || "")) + '" inputmode="decimal" autocomplete="off"></label>';
+  if (t === "data") return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(v || "") + '" placeholder="gg/mm/aaaa" inputmode="numeric" autocomplete="off"></label>';
+  return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(v || "") + '" autocomplete="off"></label>';
+}
+function htmlCalcolo(x){
+  var c = calcola(x), ord = x.regime === "ord";
+  var r = function(l, v, cl){ return '<tr' + (cl ? ' class="' + cl + '"' : '') + '><td>' + l + '</td><td class="n">' + eur(v) + '</td></tr>'; };
+  var h = '<div class="calc" id="calc"><div class="calc-tit">Calcolato dall\'app (grigio)</div><table class="calc-tab">';
+  h += r(c.orario ? "Compenso massimo (" + numTxt(Number(x.tariffa) || 0) + " €/ora × " + numTxt(Number(x.monteOre) || 0) + " ore)" : "Compenso massimo (a corpo)", c.compenso);
+  if (x.rivalsa !== "no") h += r(esc(rivalsaTesto(x)), c.rivalsa);
+  h += r("Imponibile", c.imponibile);
+  h += r(ord ? "IVA 22%" : "IVA (non applicata: regime forfettario)", c.iva);
+  h += r("Totale fattura", c.totale, "tot");
+  h += r(ord ? "Ritenuta d'acconto 20% (su " + eur(c.baseRit) + ")" : "Ritenuta d'acconto (non applicata: regime forfettario)", c.ritenuta);
+  h += r("Netto da pagare", c.netto, "tot");
+  h += '</table><div class="calc-nota">' + (c.bollo ? "In più, su ogni fattura sopra 77,47 € il titolare aggiunge il bollo da 2 € (non compreso qui). " : "") +
+    (ord && x.rivalsa === "cassa" ? "Il contributo della cassa professionale entra nell'IVA ma non nella ritenuta. " : "") +
+    'Gli importi sono quelli massimi dell\'incarico (tutte le ore del tetto).</div></div>';
+  return h;
+}
+function htmlIncarico(x){
+  var c = calcola(x), aperto = S.aperto === x.id;
+  var h = '<div class="inc' + (aperto ? " aperto" : "") + '" data-incid="' + esc(x.id) + '"><div class="inc-riga" data-apri="' + esc(x.id) + '">' +
+    '<span class="inc-ogg">' + (aperto ? "▾ " : "▸ ") + (esc(x.oggetto) || "<i>(incarico senza oggetto)</i>") + (S.sporche[x.id] ? ' <span class="pall" title="Modifiche non salvate">●</span>' : '') + '</span>' +
+    '<span class="inc-info">' + esc((x.dataAvvio || "?") + " → " + (x.dataConclusione || "?")) + ' · ' + (c.orario ? "orario" : "a corpo") + ' · ' + (x.regime === "ord" ? "ordinario" : "forfettario") + '</span>' +
+    '<span class="inc-imp">' + eur(c.compenso) + '</span></div>';
+  if (!aperto) return h + '</div>';
+  h += '<div class="inc-corpo">';
+  var p = problemiInc(x), w = avvisiInc(x);
+  h += '<div id="avvInc">' + (p.length ? '<div class="avv avv-rosso"><b>Non si può salvare finché:</b> ' + p.map(esc).join(" · ") + '</div>' : '') + (w.length ? '<div class="avv avv-giallo"><b>Da completare:</b> ' + w.map(esc).join(" · ") + '</div>' : '') + '</div>';
+  var gruppi = [["L'incarico", ["oggetto", "qualifica", "ambito", "struttura", "luogo", "dataContratto", "dataAvvio", "dataConclusione"]],
+    ["Il compenso", x.tipoComp === "corpo" ? ["tipoComp", "importoCorpo"] : ["tipoComp", "tariffa", "monteOre"]],
+    ["Fisco", x.rivalsa === "cassa" ? ["regime", "rivalsa", "cassaNome", "cassaPct"] : ["regime", "rivalsa"]], ["Note", ["note"]]];
+  gruppi.forEach(function(g){
+    h += '<div class="grp"><div class="grp-tit">' + esc(g[0]) + '</div><div class="grp-campi">' + g[1].map(function(k){ for (var i = 0; i < F_INC.length; i++) if (F_INC[i][0] === k) return campoInc(x, F_INC[i]); return ""; }).join("") + '</div></div>';
+  });
+  h += htmlCalcolo(x);
+  var m = modLeggi();
+  h += '<div class="inc-azioni"><button class="btn btn-verde" data-genera="' + esc(x.id) + '">📄 Genera contratto</button>' +
+    '<button class="btn btn-rosso" data-elimina="' + esc(x.id) + '">🗑 Elimina incarico</button>' +
+    (S.sporche[x.id] ? '<button class="btn" data-annulla="' + esc(x.id) + '">↶ Annulla le modifiche</button>' : '') + '</div>';
+  h += '<div class="mod-box">' + (m ? 'Modello Word: «' + esc(m.nome) + '» (in questo browser).' : 'Nessun modello Word in questo browser: si carica col pulsante «📎 Modello Word».') + '</div>';
+  return h + '</div></div>';
+}
+function render(){
+  var app = document.getElementById("app");
+  if (!fbOk){ app.innerHTML = '<div class="accesso"><div class="avv avv-rosso">Firebase non si è caricato: controlla la linea e ricarica la pagina.</div></div>'; return; }
+  if (!S.utente){ app.innerHTML = htmlAccesso(); legaAccesso(); return; }
+  if (S.utente.email !== ADMIN_MAIL){
+    app.innerHTML = '<div class="accesso"><h1>Titolari di partita IVA</h1><div class="avv avv-rosso">Accesso non consentito: questa webapp è solo per l\'amministrazione.</div>' +
+      '<p class="mod-txt">Questo browser è entrato con un altro account (' + esc(S.utente.email) + '), per esempio in Fogli ore in un\'altra scheda. Quella scheda resta aperta e funziona.</p>' +
+      '<button class="btn" id="btnAltro">Entra come amministratore</button></div>';
+    document.getElementById("btnAltro").onclick = function(){ S.utente = null; render(); };
+    return;
+  }
+  var m = modLeggi(), pers = persone();
+  var h = '<header class="testa"><div class="tit"><span class="logo">🧾</span><div><div class="t1">Titolari di partita IVA</div><div class="t2">Spazio Ireos · incarichi e contratti</div></div><span class="rev">' + esc(REV) + ' · ' + esc(REV_DATA) + '</span></div>' +
+    '<div class="azioni"><button class="btn btn-salva" id="btnSalva" disabled>💾 Salva</button>' +
+    '<button class="btn" id="btnModello" title="' + esc(m ? "Modello in uso: " + m.nome + " (caricato il " + quando(m.quando) + "). Premi per sostituirlo." : "Carica il modello Word del contratto con i segnaposto {{…}}") + '">📎 Modello Word' + (m ? " ✓" : "") + '</button>' +
+    '<button class="btn" id="btnSegn">❓ Segnaposto</button><button class="btn" id="btnExcel">📊 Excel</button><button class="btn" id="btnBackup">📥 Backup</button><button class="btn" id="btnRipr">📂 Ripristina backup</button>' +
+    '<button class="btn" id="btnRileggi2">↻ Rileggi</button><button class="btn" id="btnEsci">Esci</button></div></header>';
+  if (S.errore) h += '<div class="avv avv-rosso fascia">' + esc(S.errore) + ' <button class="btn btn-mini" id="btnRileggi">↻ Rileggi</button></div>';
+  if (!S.caricato && !S.errore) h += '<div class="fascia carica">Leggo l\'archivio…</div>';
+  h += '<div class="corpo"><aside class="lista"><input class="cerca" id="cerca" placeholder="🔎 Cerca: cognome, nome, partita IVA" value="' + esc(S.cerca) + '">' +
+    '<div class="filtri"><label class="chk" style="font-size:13px"><input type="checkbox" id="vediArch"' + (S.vediArch ? " checked" : "") + '> mostra anche gli archiviati</label></div>' +
+    '<div class="voci" id="voci">' + pers.map(rigaPersona).join("") + (S.caricato && !pers.length ? '<div class="vuota">Nessun titolare di partita IVA. In Anagrafiche metti la spunta «Titolare P.IVA» sulla persona e salva.</div>' : '') + '</div></aside>' +
+    '<main class="scheda" id="scheda">' + htmlScheda(S.ana[S.sel]) + '</main></div>';
+  h += '<div class="legenda">Le caselle gialle con il bordo ambra si scrivono qui; le grigie le calcola l\'app o arrivano da Anagrafiche. Le modifiche arrivano nell\'archivio solo col 💾 Salva.</div>';
+  app.innerHTML = h; legaApp(); aggiornaBarra();
+}
+function htmlAccesso(){
+  return '<div class="accesso"><h1>🧾 Titolari di partita IVA</h1><p class="mod-txt">Incarichi e contratti dei titolari di partita IVA. Accesso riservato all\'amministrazione.</p>' +
+    '<label class="fld"><span>Email</span><input id="lgMail" type="email" autocomplete="username"></label><label class="fld"><span>Password</span><input id="lgPwd" type="password" autocomplete="current-password"></label>' +
+    '<button class="btn btn-salva acceso" id="lgOk">Entra</button><div id="lgErr" class="lg-err"></div><span class="rev">' + esc(REV) + ' · ' + esc(REV_DATA) + '</span></div>';
+}
+function legaAccesso(){
+  var ok = function(){
+    var m = document.getElementById("lgMail").value.trim(), p = document.getElementById("lgPwd").value;
+    auth.signInWithEmailAndPassword(m, p).catch(function(e){
+      var c = (e && e.code) || ""; var t = /invalid-email/.test(c) ? "L'indirizzo email non è scritto bene." : /user-not-found|wrong-password|invalid-credential|invalid-login/.test(c) ? "Email o password sbagliate." : /network/.test(c) ? "Non c'è collegamento: riprova quando torna la linea." : "Accesso non riuscito.";
+      document.getElementById("lgErr").textContent = t;
+    });
+  };
+  document.getElementById("lgOk").onclick = ok;
+  document.getElementById("lgPwd").onkeydown = function(e){ if (e.key === "Enter") ok(); };
+}
+function elencoSegnaposto(){
+  var esempio = mappaSegn({ anaId: "", tipoComp: "ora", regime: "forf", rivalsa: "no" });
+  apriModale('<div class="mod-tit">Segnaposto del modello Word</div><p class="mod-txt">Scrivi nel tuo modello Word i nomi fra doppie graffe, per esempio <b>{{COGNOME}}</b> o <b>{{PARTITA_IVA}}</b>. Valgono anche scritti a parole ({{PARTITA IVA}}, {{Data di avvio}}). Gli importi escono come «1.234,56»: scrivi «€» nel modello.</p>' +
+    '<div class="mod-scroll"><table class="tab-piano"><tr><th>Segnaposto</th></tr>' + Object.keys(esempio).map(function(k){ return '<tr><td>{{' + esc(k) + '}}</td></tr>'; }).join("") + '</table></div>' +
+    '<div class="mod-azioni"><button class="btn" id="btnChiudiMod">Chiudi</button></div>');
+  document.getElementById("btnChiudiMod").onclick = chiudiModale;
+}
+function legaApp(){
+  var on = function(id, f){ var el = document.getElementById(id); if (el) el.onclick = f; };
+  on("btnSalva", salva); on("btnExcel", excel); on("btnBackup", backup); on("btnRileggi", carica); on("btnSegn", elencoSegnaposto);
+  on("btnRileggi2", function(){ if ((Object.keys(S.sporche).length || Object.keys(S.eliminati).length) && !window.confirm("⚠️ Ci sono modifiche NON salvate: rileggendo si perdono. Rileggo lo stesso?")) return; carica(); });
+  on("btnModello", function(){ caricaModello(null); }); on("btnRipr", function(){ scegliFile(ripristina); }); on("btnNuovoInc", nuovoIncarico);
+  on("btnEsci", function(){ if ((Object.keys(S.sporche).length || Object.keys(S.eliminati).length) && !window.confirm("⚠️ Ci sono modifiche NON salvate: uscendo si perdono. Esco lo stesso?")) return; S.sporche = {}; S.eliminati = {}; auth.signOut(); });
+  var cerca = document.getElementById("cerca");
+  if (cerca) cerca.oninput = function(){ S.cerca = cerca.value; document.getElementById("voci").innerHTML = persone().map(rigaPersona).join("") || '<div class="vuota">Nessuna persona.</div>'; };
+  var va = document.getElementById("vediArch"); if (va) va.onchange = function(){ S.vediArch = va.checked; render(); };
+  var voci = document.getElementById("voci");
+  if (voci) voci.onclick = function(e){ var b = e.target.closest(".voce"); if (!b) return; S.sel = b.getAttribute("data-id"); S.aperto = null; render(); };
+  var sch = document.getElementById("scheda");
+  if (sch){
+    sch.onclick = function(e){
+      var t = e.target, ap = t.closest("[data-apri]");
+      if (t.getAttribute("data-genera")){ generaContratto(t.getAttribute("data-genera")); return; }
+      if (t.getAttribute("data-elimina")){ eliminaInc(t.getAttribute("data-elimina")); return; }
+      if (t.getAttribute("data-annulla")){ annullaInc(t.getAttribute("data-annulla")); return; }
+      if (ap){ var id = ap.getAttribute("data-apri"); S.aperto = S.aperto === id ? null : id; render(); }
+    };
+    sch.oninput = function(e){
+      var k = e.target.getAttribute("data-inc"); if (!k) return;
+      if (tipoInc(k) === "num"){ var v = e.target.value, pulito = v.replace(/-/g, ""); if (pulito !== v) e.target.value = pulito; }   /* il meno non entra */
+      cambiaInc(k, e.target.value); aggiornaCalcolo();
+    };
+    sch.onchange = function(e){
+      var k = e.target.getAttribute("data-inc"); if (!k) return;
+      cambiaInc(k, e.target.value);
+      if (tipoInc(k) === "scelta"){ render(); return; }
+      var x = S.inc[S.aperto]; if (x && tipoInc(k) === "num" && typeof x[k] === "number") e.target.value = numTxt(x[k]);
+      aggiornaCalcolo();
+    };
+  }
+}
+function aggiornaCalcolo(){
+  var x = S.inc[S.aperto]; if (!x) return;
+  var c = document.getElementById("calc"); if (c){ var t = document.createElement("div"); t.innerHTML = htmlCalcolo(x); c.replaceWith(t.firstChild); }
+  var av = document.getElementById("avvInc"); if (av){ var p = problemiInc(x), w = avvisiInc(x);
+    av.innerHTML = (p.length ? '<div class="avv avv-rosso"><b>Non si può salvare finché:</b> ' + p.map(esc).join(" · ") + '</div>' : '') + (w.length ? '<div class="avv avv-giallo"><b>Da completare:</b> ' + w.map(esc).join(" · ") + '</div>' : ''); }
+  var imp = document.querySelector('.inc.aperto .inc-imp'); if (imp) imp.textContent = eur(calcola(x).compenso);
+}
+document.addEventListener("keydown", function(e){ if (e.key === "Escape") chiudiModale(); });
+window.addEventListener("beforeunload", function(e){ if (Object.keys(S.sporche).length || Object.keys(S.eliminati).length){ e.preventDefault(); e.returnValue = ""; return ""; } });
+
+if (fbOk){
+  auth.onAuthStateChanged(function(u){
+    S.utente = u ? { uid: u.uid, email: u.email } : null;
+    S.ana = {}; S.inc = {}; S.orig = {}; S.sporche = {}; S.eliminati = {}; S.sel = null; S.aperto = null; S.caricato = false;
+    render();
+    if (u && u.email === ADMIN_MAIL) carica();
+  });
+} else render();
