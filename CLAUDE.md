@@ -7,7 +7,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - **Unico file pubblicato**: `index.html`, **JavaScript vanilla (ES5)**. Si rifà con `bash build.sh` da `testa.html` (stile e struttura) +
   `corpo.js` (logica). **Non modificare `index.html` a mano.** `build.sh` mette la configurazione Firebase, controlla la sintassi
   (`node --check`) e copia la pagina nel banco comune (`/tpiva/`).
-- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 3 · 14dic26 — sul ramo di lavoro, da approvare** (su `main` la rev 1; comprende la rev 2). Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
+- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 3 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 3 su main»; comprende la rev 2; prima su `main` la rev 1). ⚠️ Le regole `regole-14dic26b.rules` (documenti firmati) **non risultano ancora pubblicate**: finché mancano, il riquadro dei documenti mostra l'avviso rosso e il resto funziona. Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
   repository **`spazioireos/titolari-p.iva`**, col punto, l'ha creato Christian il 14/12/2026). Indirizzo: https://spazioireos.github.io/titolari-p.iva/ Pages
   attivo da `main` (verificato il 14/12/2026: la pagina risponde). Il pulsante della pagina integrata (rev 13) punta qui.
 - **Dati**: Firebase progetto `spazio-ireos-foglio-ore` (lo stesso di Fogli ore, Dipendenti e Anagrafiche).
