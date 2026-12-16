@@ -187,8 +187,8 @@ button{ font-family:inherit; }
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 5";
-var REV_DATA = "14dic26";
+var REV = "rev 6";
+var REV_DATA = "16dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
 var COLL_ANA = "anagrafiche";
@@ -548,7 +548,7 @@ function mappaSegn(x){
     /* rev 4: «il 5 marzo» / «l'8 agosto», «dal 12 ottobre» / «dall'11 …» */
     DATA_NASCITA_CON_ARTICOLO: a.dataNascita ? conArticolo(a.dataNascita, "il") : "", DATA_AVVIO_CON_ARTICOLO: x.dataAvvio ? conArticolo(x.dataAvvio, "dal") : "",
     DATA_CONTRATTO_CON_ARTICOLO: x.dataContratto ? conArticolo(x.dataContratto, "il") : "",
-    FRASE_COMPENSO: fraseCompenso(x, c), FRASE_PAUSA: frasePausa(x), FRASE_VOLUME: fraseVolume(x),
+    FRASE_COMPENSO: fraseCompenso(x, c), FRASE_PAUSA: frasePausa(x), FRASE_VOLUME: fraseVolume(x), FRASE_RENDICONTAZIONE: fraseRendicontazione(c),
     MODALITA: x.modalita || "", PREAVVISO_GIORNI: numTxt(x.preavvisoGg), PENALE_PREAVVISO: cifra(x.penale), SOGLIA_INATTIVITA: numTxt(x.sogliaInatt),
     RIMBORSO_SPESE: x.rimborso === "si" ? "previsto" : "non previsto",
     FRASE_RIMBORSO: x.rimborso === "si" ? "È previsto il rimborso delle spese sostenute per l'incarico, preventivamente concordate e documentate, che saranno riaddebitate in fattura secondo la normativa vigente." :
@@ -571,6 +571,11 @@ function conArticolo(s, prep){ var p = dataParti(s); var e = dataEstesa(s); if (
 function fraseCompenso(x, c){
   if (c.orario) return (x.tariffa === null || x.tariffa === undefined || x.tariffa === "") ? "" : "parametrato a € " + grp(Number(x.tariffa)) + " per ora di prestazione resa";
   return (x.importoCorpo === null || x.importoCorpo === undefined || x.importoCorpo === "") ? "" : "complessivo a corpo di € " + grp(Number(x.importoCorpo));
+}
+/* rev 6: art. 8 — negli incarichi a corpo la rendicontazione non serve a quantificare il corrispettivo */
+function fraseRendicontazione(c){
+  return c.orario ? "La rendicontazione ha finalità esclusive di quantificazione del corrispettivo e di tracciabilità del servizio reso ai committenti ed enti finanziatori."
+    : "La rendicontazione ha finalità esclusive di tracciabilità del servizio reso ai committenti ed enti finanziatori.";
 }
 /* rev 5: art. 7 — massimale di ore dell'incarico, o «non è determinato» se la casella è vuota */
 function fraseVolume(x){

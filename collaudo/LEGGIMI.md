@@ -10,6 +10,7 @@ NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev2.cjs 8340 [cartella-
 NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev3.cjs 8340 [modello-vero.docx] [cartella-png]
 NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev4.cjs 8340 [modello-vero-ver6.docx]
 NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev5.cjs 8340 [modello-vero-ver7.docx]
+NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev6.cjs 8340 [modello-vero-ver9.docx]
 ```
 
 | Script | Che cosa prova | Esito |
@@ -18,6 +19,7 @@ NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev5.cjs 8340 [modello-v
 | `tp-rev3.cjs` | campi della lettera d'incarico: valori di partenza su un incarico vecchio (senza accendere il 💾), gruppi nuovi gialli, avvisi «prima dell'invio», corso GDPR, giorni e pausa che bloccano, firma dopo la decorrenza, 💾 dei campi nuovi, contratto con i segnaposto nuovi (donna e uomo, date per esteso, «all'11», «l'11°», [X]/[ ], rimborso, riga GDPR), domanda solo per la pausa vuota, «❓ Segnaposto». Terzo argomento facoltativo: il modello vero (dallo scratchpad, mai nel repository) | **23/0** (25/0 col modello vero) il 14/12/2026 |
 | `tp-rev4.cjs` | rev 4: «nato/a» e «Sig./Sig.ra» senza sesso, frase del compenso a ore e a corpo, frase della pausa (con, senza, una data sola), date con l'articolo («l'8», «dall'11», «il 1°»), modello di prima ancora valido. Secondo argomento facoltativo: il modello vero ver6 (dallo scratchpad) | **17/0** il 14/12/2026 |
 | `tp-rev5.cjs` | rev 5: casella «Massimale di ore (vuoto = non determinato)» anche a corpo, casella del volume tolta, calcolo di un'ora senza massimale, art. 7 con e senza massimale, massimale svuotato e salvato vuoto; col modello vero ver7 (secondo argomento) le cinque frasi tolte | **15/0** il 14/12/2026 |
+| `tp-rev6.cjs` | rev 6: {{FRASE_RENDICONTAZIONE}} a ore (frase di prima) e a corpo (senza «quantificazione del corrispettivo»), «❓ Segnaposto», modello di prima ancora valido; col modello vero ver9 (secondo argomento) art. 1 senza «da svolgersi in modalità», art. 8, art. 9 senza la L. 633/1941, nessun segnaposto rimasto | **12/0** il 16/12/2026 |
 | `tp-rev2.cjs` | documenti firmati allegati: tipi e dimensioni rifiutati, caricamento subito nell'archivio (scheda + pezzi, SHA-256), file da 1,1 MB in 3 pezzi, Scarica e Apri con gli stessi byte, ✎ Dati, pezzo alterato che non si consegna, eliminazione con conferma, documenti che restano eliminando l'incarico, backup con/senza documenti, backup rovinato rifiutato, ripristino senza doppioni, scheda che non arriva (pezzi tolti), lettura negata (il resto funziona), .p7m, incarico non salvato, 390px | **37/0** il 14/12/2026 |
 
 ⚠️ Non provati da qui: Firebase vero (le regole `regole-14dic26.rules` vanno pubblicate), il modello Word vero di Christian, l'apertura del .docx in Word.
