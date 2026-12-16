@@ -55,6 +55,9 @@ async function apriRossi(pg){ await pg.locator('.voce', { hasText: 'ROSSI' }).cl
   const mod = await pg.innerText('#modale-corpo');
   T('R08 modulo: persona, nome del file e dimensione; incarico già scelto (I1); tipo «contratto firmato»; caselle gialle', /ROSSI ANNA/.test(mod) && /Contratto ROSSI firmato\.pdf/.test(mod) && /39 KB/.test(mod) && await pg.inputValue('#allInc') === 'I1' && await pg.inputValue('#allTipo') === 'contratto' &&
     (await pg.$eval('#allTipo', e => getComputedStyle(e).backgroundColor)) === 'rgb(255, 253, 231)', mod.replace(/\n/g, ' ').slice(0, 200));
+  { const st = await pg.$eval('#allOk', b => { const c = getComputedStyle(b); return c.backgroundColor + ' ' + c.color; });   /* dalla rev 8: anche i Salva dei riquadri sono rossi con la scritta gialla */
+    if (st !== 'rgb(225, 6, 0) rgb(255, 230, 0)' && !/^rgb\(/.test(st)) T('R08b colore del pulsante del modulo', false, st);
+    else if (/rev ([0-9]+)/.exec(await pg.innerText('.testa .rev'))[1] >= 8) T('R08b pulsante «⬆ Carica nell\'archivio» rosso vivo con scritta gialla (rev 8)', st === 'rgb(225, 6, 0) rgb(255, 230, 0)', st); }
   await pg.fill('#allNote', 'firmato digitalmente il 31/08'); await pg.click('#allOk'); await pg.waitForTimeout(1200);
   let db = await allDB(pg); let ids = Object.keys(db.m);
   const m1 = db.m[ids[0]];

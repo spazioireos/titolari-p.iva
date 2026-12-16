@@ -71,8 +71,8 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
   con le stesse voci di Collaboratori e Dipendenti (18 qualifiche, 7 ambiti) più **«ALTRO…»**, che apre una casella di testo; un valore che non è nell'elenco non si
   perde (la tendina mostra «ALTRO…» e la casella col valore). (3) Etichette uguali alle altre app: «Ambito di lavoro» (era «Ambito (scuola, servizio…)»), «Struttura
   (nome istituto / centro)» (era «Struttura»), «Data contratto», «Data avvio», «Data conclusione» (erano «Data del/di …»), «Compenso: orario o a corpo» (era
-  «Compenso»). Dati, segnaposto e contratto invariati. ⚠️ Diciture scritte da Claude e approvate con l'anteprima. **Provato**: `collaudo/tp-rev8.cjs` **17/0**;
-  `tp-rev1` 32/0, `tp-rev2` 37/0, `tp-rev3` 23/0 (la qualifica si sceglie dalla tendina: attesa aggiornata, non aggirata), `tp-rev4` 14/0, `tp-rev5` 12/0 (15/0 col
+  «Compenso»). Dati, segnaposto e contratto invariati. (4) Poi (Christian: «adegua anche i vari box o pagine delle app» → «Tutti i Salva», «Stesse etichette ovunque») anche il pulsante «⬆ Carica nell'archivio» / «💾 Salva i dati» della finestra del documento firmato è rosso vivo con scritta gialla (classe `btn-salva-box`). ⚠️ Diciture scritte da Claude e approvate con l'anteprima. **Provato**: `collaudo/tp-rev8.cjs` **17/0**;
+  `tp-rev1` 32/0, `tp-rev2` 38/0 (R08b nuovo: colore del pulsante della finestra), `tp-rev3` 23/0 (la qualifica si sceglie dalla tendina: attesa aggiornata, non aggirata), `tp-rev4` 14/0, `tp-rev5` 12/0 (15/0 col
   ver10), `tp-rev6` 7/0, `tp-rev7` 5/0 (11/0 col ver10).
 - 🧾 **rev 7 (16/12/2026, Christian: «Togli modalità di esecuzione. Sposta a dx intestazione e l'oggetto lo metti centrato in grassetto. Separa i tre documenti
   (contratto vero e proprio, trattamento dati e incarico terzi)» → «Stesso file, pagine nuove»)**: tolta dal modulo la casella «Modalità di esecuzione» (gruppo

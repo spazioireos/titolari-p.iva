@@ -548,7 +548,7 @@ function moduloAllegato(o){
     '<label class="fld fld-largo"><span>Note (facoltative, max 200 caratteri)</span><input id="allNote" maxlength="200" autocomplete="off" value="' + esc(m.note || "") + '"></label></div>' +
     (nonSalvati ? '<p class="mod-txt">Gli incarichi non ancora salvati col 💾 non compaiono qui: salvali e poi aggancia il documento con «✎ Dati».</p>' : '') +
     (o.nuovo ? '<p class="mod-txt">Il documento va <b>subito</b> nell\'archivio (non serve il 💾).</p>' : '') +
-    '<div id="allStato" class="mod-txt"></div><div class="mod-azioni"><button class="btn" id="allAnn">Annulla</button><button class="btn btn-verde" id="allOk">' + (o.nuovo ? "⬆ Carica nell'archivio" : "💾 Salva i dati") + '</button></div>');
+    '<div id="allStato" class="mod-txt"></div><div class="mod-azioni"><button class="btn" id="allAnn">Annulla</button><button class="btn btn-verde btn-salva-box" id="allOk">' + (o.nuovo ? "⬆ Carica nell'archivio" : "💾 Salva i dati") + '</button></div>');
   document.getElementById("allAnn").onclick = function(){ if (!S.allOcc) chiudiModale(); };
   document.getElementById("allOk").onclick = function(){
     if (S.allOcc) return;
