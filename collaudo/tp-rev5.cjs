@@ -69,7 +69,7 @@ async function genera(pg, ogg){
     await carica(pg, VERO); r = await genera(pg, 'Senza massimale');
     const via = ['secondo quanto dettagliato nella scheda delle prestazioni', 'Resta ferma la facoltà di recesso', 'nel periodo contrattuale è definito nella scheda', 'non costituisce forma di controllo sull\'orario', 'non è soggetto ad alcun potere direttivo'];
     T('X12 modello vero: le cinque frasi tolte non ci sono più', via.every(v => r.t.indexOf(v) < 0), via.filter(v => r.t.indexOf(v) >= 0).join(' | '));
-    T('X13 modello vero: art. 1 finisce con «… {{MODALITA}}.» (dal ver9 senza «da svolgersi in modalità»), art. 11 «… ; e che resta libero di svolgere analoga attività a favore di terzi.», art. 8 «… enti finanziatori.»', /(in modalità |EDUCATORE, )frontale\.\n/.test(r.t) && /e che resta libero di svolgere analoga attività a favore di terzi\.\n/.test(r.t) && /committenti ed enti finanziatori\.\n/.test(r.t));
+    T('X13 modello vero: art. 1 finisce con «… {{MODALITA}}.» (dal ver9 senza «da svolgersi in modalità»; dal ver10 «… EDUCATORE.», senza la modalità), art. 11 «… ; e che resta libero di svolgere analoga attività a favore di terzi.», art. 8 «… enti finanziatori.»', /((in modalità |EDUCATORE, )frontale|l'attività di EDUCATORE)\.\n/.test(r.t) && /e che resta libero di svolgere analoga attività a favore di terzi\.\n/.test(r.t) && /committenti ed enti finanziatori\.\n/.test(r.t));
     T('X14 modello vero: art. 7 «non è determinato», nessun {{…}}, nessuna domanda', /7\. Volume delle prestazioni: Il volume massimo delle prestazioni – dirette e\/o indirette – non è determinato\./.test(r.t) && !/\{\{|\}\}/.test(r.t) && !r.dial, r.dial);
   }
   T('X15 nessun errore di pagina', !E.length, E.join(' | '));

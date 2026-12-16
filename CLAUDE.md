@@ -7,7 +7,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - **Unico file pubblicato**: `index.html`, **JavaScript vanilla (ES5)**. Si rifà con `bash build.sh` da `testa.html` (stile e struttura) +
   `corpo.js` (logica). **Non modificare `index.html` a mano.** `build.sh` mette la configurazione Firebase, controlla la sintassi
   (`node --check`) e copia la pagina nel banco comune (`/tpiva/`).
-- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 6 · 16dic26 — sul ramo di lavoro, in attesa del via libera di Christian per `main`** (su `main` la rev 5). Prima: **rev 5 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 5 su main»; comprende la rev 4; prima su `main` la rev 3). Prima: **rev 4 · 14dic26** (sul ramo). Prima: **rev 3 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 3 su main»; comprende la rev 2; prima su `main` la rev 1). Le regole `regole-14dic26b.rules` (documenti firmati) sono ✅ **PUBBLICATE da Christian in console il 14/12/2026** (sua conferma in chat: «Fatto»; testo in console non riletto da Claude). Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
+- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 7 · 16dic26 — sul ramo di lavoro, in attesa del via libera di Christian per `main`** (su `main` la rev 5; comprende la rev 6). Prima: **rev 6 · 16dic26** (sul ramo). Prima: **rev 5 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 5 su main»; comprende la rev 4; prima su `main` la rev 3). Prima: **rev 4 · 14dic26** (sul ramo). Prima: **rev 3 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 3 su main»; comprende la rev 2; prima su `main` la rev 1). Le regole `regole-14dic26b.rules` (documenti firmati) sono ✅ **PUBBLICATE da Christian in console il 14/12/2026** (sua conferma in chat: «Fatto»; testo in console non riletto da Claude). Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
   repository **`spazioireos/titolari-p.iva`**, col punto, l'ha creato Christian il 14/12/2026). Indirizzo: https://spazioireos.github.io/titolari-p.iva/ Pages
   attivo da `main` (verificato il 14/12/2026: la pagina risponde). Il pulsante della pagina integrata (rev 13) punta qui.
 - **Dati**: Firebase progetto `spazio-ireos-foglio-ore` (lo stesso di Fogli ore, Dipendenti e Anagrafiche).
@@ -63,6 +63,16 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - 📄 **Modello ver8 (16/12/2026, Christian: «Togli "economica ai sensi degli artt. 12 e seguenti della L. 633/1941, senza ulteriore corrispettivo oltre a quello
   pattuito"»)**: solo il Word (nessun cambio all'app): art. 9 «… la piena titolarità dei diritti di utilizzazione. Il Professionista garantisce …» (tolto anche lo
   spazio prima). Solo nel Drive privato.
+- 🧾 **rev 7 (16/12/2026, Christian: «Togli modalità di esecuzione. Sposta a dx intestazione e l'oggetto lo metti centrato in grassetto. Separa i tre documenti
+  (contratto vero e proprio, trattamento dati e incarico terzi)» → «Stesso file, pagine nuove»)**: tolta dal modulo la casella «Modalità di esecuzione» (gruppo
+  «L'incarico»). Il dato `modalita` resta (campo di `F_INC`, valore di serie in `DEF_INC`, salvato come prima) e `{{MODALITA}}` funziona ancora con un modello di
+  prima, come `volumeOre` dalla rev 5. **Modello ver10** (Drive privato, dal ver9): art. 1 «… l'attività di {{QUALIFICA}}.» (via «, {{MODALITA}}»); «Gent.», nome e
+  residenza in alto **a destra**; «OGGETTO: LETTERA D'INCARICO …» **centrato in grassetto** (l'«OGGETTO: Contratto» della lettera di accompagnamento non è toccato);
+  i tre documenti cominciano ognuno su una pagina nuova nello stesso file: contratto (pag. 1-2), trattamento dati = «CONSENSO AL TRATTAMENTO DEI DATI PERSONALI» con
+  l'informativa sotto (pag. 3; tolto il salto pagina prima dell'informativa), atto di nomina (pag. 4), poi la lettera di accompagnamento (pag. 5). Testi identici.
+  **Provato**: `collaudo/tp-rev7.cjs` **11/0** col ver10; `tp-rev3` 23/0 (V03: la casella della modalità non c'è più, attesa aggiornata non aggirata), `tp-rev5`
+  15/0 col ver10 (X13 accetta l'art. 1 senza modalità), `tp-rev4` 17/0 col ver10, `tp-rev1` 32/0, `tp-rev2` 37/0; ver10 → PDF 5 pagine. ⚠️ `tp-rev6` Y07 col modello
+  vero vale solo per il ver9 (cerca «EDUCATORE, frontale.»).
 - 🧾 **rev 6 (16/12/2026, Christian: «Correggi anche l'art. 8 per gli incarichi a corpo, po togli " da svolgersi in modalità"»)**: segnaposto nuovo
   **`FRASE_RENDICONTAZIONE`** (`fraseRendicontazione`): a ore la frase di prima del Word «La rendicontazione ha finalità esclusive di quantificazione del
   corrispettivo e di tracciabilità del servizio reso ai committenti ed enti finanziatori.», a corpo «La rendicontazione ha finalità esclusive di tracciabilità del

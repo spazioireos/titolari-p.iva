@@ -11,7 +11,7 @@
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 6";
+var REV = "rev 7";
 var REV_DATA = "16dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
@@ -875,7 +875,7 @@ function htmlIncarico(x){
   h += '<div class="inc-corpo">';
   var p = problemiInc(x), w = avvisiInc(x);
   h += '<div id="avvInc">' + (p.length ? '<div class="avv avv-rosso"><b>Non si può salvare finché:</b> ' + p.map(esc).join(" · ") + '</div>' : '') + (w.length ? '<div class="avv avv-giallo"><b>Da completare:</b> ' + w.map(esc).join(" · ") + '</div>' : '') + '</div>';
-  var gruppi = [["L'incarico", ["oggetto", "qualifica", "modalita", "ambito", "struttura", "luogo", "dataContratto", "dataAvvio", "dataConclusione"]],
+  var gruppi = [["L'incarico", ["oggetto", "qualifica", "ambito", "struttura", "luogo", "dataContratto", "dataAvvio", "dataConclusione"]],
     ["Il compenso", x.tipoComp === "corpo" ? ["tipoComp", "importoCorpo", "monteOre"] : ["tipoComp", "tariffa", "monteOre"]],
     ["Fisco", x.rivalsa === "cassa" ? ["regime", "rivalsa", "cassaNome", "cassaPct"] : ["regime", "rivalsa"]],
     ["Clausole del contratto", ["preavvisoGg", "penale", "sogliaInatt", "rimborso", "cadenza", "giornoLiq", "giornoFogli", "pausaDal", "pausaAl", "luogoFirma", "noteInt"]],
