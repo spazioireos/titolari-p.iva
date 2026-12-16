@@ -66,7 +66,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - 🧩 **rev 9 (16/12/2026, verifica del modello «Modello contratto titolari P.IVA con segnaposto - 16dic26 - ver10.docx» ritoccato da Christian alle 11.03;
   Christian: «Procedi con a)»)**: Word aveva staccato l'ultima «}» di **6 «{{NOME_COGNOME}}»** (righe «Il Professionista ( … ) Firmare qui») in un altro
   pezzo di testo, e l'app li lasciava scritti così. Funzione nuova `unisciGraffe` (`RE_GRAFFE_A`/`RE_GRAFFE_C`), in testa a `normalizzaSegnaposto`: una
-  graffa staccata («{{X}» + «}», «{» + «{X}}») si riattacca, mai a cavallo di paragrafi, righe, celle o tabelle. Stessa correzione in Dipendenti ver241 e
+  graffa staccata (l'ultima graffa di chiusura o la prima di apertura staccata dal resto) si riattacca, mai a cavallo di paragrafi, righe, celle o tabelle. Stessa correzione in Dipendenti ver241 e
   Collaboratori rev 36. **Provato**: `collaudo/tp-rev9.cjs` **9/0** (confronto con la rev 8 in `/tpiva8/`, modello INVENTATO); col modello vero (solo
   nello scratchpad, `tp-rev9.cjs 8340 <modello>`): rev 8 lascia 6 segnaposto, rev 9 nessuno, nessuna domanda, PDF di 7 pagine con LibreOffice.
   Batteria `tp-rev1`…`tp-rev8` a zero falliti.
