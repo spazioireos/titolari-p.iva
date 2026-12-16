@@ -195,7 +195,7 @@ button{ font-family:inherit; }
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 8";
+var REV = "rev 9";
 var REV_DATA = "16dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
@@ -534,8 +534,12 @@ function canonSegn(s){
   var p = t.split("_"), q = []; for (var j = 0; j < p.length; j++) if (p[j] !== "" && !SEGN_COLLEG[p[j]]) q.push(p[j]);
   var n = q.join("_"); return SEGN_SINON[n] || n;
 }
+/* rev 9: Word a volte stacca una graffa in un altro pezzo di testo («{{NOME_COGNOME}» + «}»): si riattacca, mai a cavallo di paragrafi, righe, celle o tabelle */
+var RE_GRAFFE_A = /\{((?:<(?!\/?w:p[ >\/])(?!\/?w:tbl)(?!\/?w:tc[ >\/])(?!\/?w:tr[ >\/])[^>]*>)+)\{/g;
+var RE_GRAFFE_C = /\}((?:<(?!\/?w:p[ >\/])(?!\/?w:tbl)(?!\/?w:tc[ >\/])(?!\/?w:tr[ >\/])[^>]*>)+)\}/g;
+function unisciGraffe(xml){ return xml.replace(RE_GRAFFE_A, "{{$1").replace(RE_GRAFFE_C, "}}$1"); }
 function normalizzaSegnaposto(xml){
-  return xml.replace(/\{\{((?:[^<>{}]|<[^>]*>)*?)\}\}/g, function(tutto, dentro){
+  return unisciGraffe(xml).replace(/\{\{((?:[^<>{}]|<[^>]*>)*?)\}\}/g, function(tutto, dentro){
     if (dentro.indexOf("</w:p>") >= 0 || dentro.indexOf("<w:p ") >= 0 || dentro.indexOf("<w:tbl") >= 0) return tutto;
     var piano = dentro.replace(/<[^>]*>/g, "").replace(/&apos;|&#39;/g, "'").replace(/^\s+|\s+$/g, "");
     if (piano.length > 0 && piano.length <= 60 && /^[A-Za-z0-9À-ÿ _'’.\-]+$/.test(piano)){ var cn = canonSegn(piano); if (cn) return "{{" + cn + "}}"; }

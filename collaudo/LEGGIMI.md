@@ -13,6 +13,7 @@ NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev5.cjs 8340 [modello-v
 NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev6.cjs 8340 [modello-vero-ver9.docx]
 NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev7.cjs 8340 [modello-vero-ver10.docx]
 NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev8.cjs 8340
+NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev9.cjs 8340 [modello-vero.docx]   # serve /tpiva8/ (localizza.py su git show 37958cd:index.html)
 ```
 
 | Script | Che cosa prova | Esito |
@@ -24,6 +25,7 @@ NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev8.cjs 8340
 | `tp-rev6.cjs` | rev 6: {{FRASE_RENDICONTAZIONE}} a ore (frase di prima) e a corpo (senza «quantificazione del corrispettivo»), «❓ Segnaposto», modello di prima ancora valido; col modello vero ver9 (secondo argomento) art. 1 senza «da svolgersi in modalità», art. 8, art. 9 senza la L. 633/1941, nessun segnaposto rimasto | **12/0** il 16/12/2026 |
 | `tp-rev7.cjs` | rev 7: casella «Modalità di esecuzione» tolta dal modulo, `{{MODALITA}}` ancora valido con un modello di prima; col modello vero ver10 art. 1 senza la modalità, intestazione a destra, oggetto centrato in grassetto, consenso e atto di nomina su pagina nuova, nessun segnaposto rimasto | **11/0** il 16/12/2026 |
 | `tp-rev8.cjs` | rev 8: 💾 rosso vivo / grigiolino in alto a destra, etichette uguali alle altre app, tendine «Qualifica / ruolo» (18 voci) e «Ambito di lavoro» (7 voci) con «ALTRO…», valore fuori elenco non perso, salvataggio, 390px | **17/0** il 16/12/2026 |
+| `tp-rev9.cjs` | rev 9: graffe staccate da Word («{{NOME_COGNOME}» + «}», «{» + «{SIG}}») riattaccate; rev 8 a confronto in `/tpiva8/`; graffe sole lasciate; `<w:t>` bilanciati. Col modello vero (16dic26 ver10): rev 8 lascia 6 segnaposto, rev 9 nessuno, PDF di 7 pagine | **9/0** (modello vero 6/0) |
 | `tp-rev2.cjs` | documenti firmati allegati: tipi e dimensioni rifiutati, caricamento subito nell'archivio (scheda + pezzi, SHA-256), file da 1,1 MB in 3 pezzi, Scarica e Apri con gli stessi byte, ✎ Dati, pezzo alterato che non si consegna, eliminazione con conferma, documenti che restano eliminando l'incarico, backup con/senza documenti, backup rovinato rifiutato, ripristino senza doppioni, scheda che non arriva (pezzi tolti), lettura negata (il resto funziona), .p7m, incarico non salvato, 390px | **37/0** il 14/12/2026 |
 
 ⚠️ Non provati da qui: Firebase vero (le regole `regole-14dic26.rules` vanno pubblicate), il modello Word vero di Christian, l'apertura del .docx in Word.
