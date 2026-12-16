@@ -7,7 +7,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - **Unico file pubblicato**: `index.html`, **JavaScript vanilla (ES5)**. Si rifà con `bash build.sh` da `testa.html` (stile e struttura) +
   `corpo.js` (logica). **Non modificare `index.html` a mano.** `build.sh` mette la configurazione Firebase, controlla la sintassi
   (`node --check`) e copia la pagina nel banco comune (`/tpiva/`).
-- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 7 · 16dic26 — approvata da Christian e portata su `main` il 16/12/2026 («porta rev7 su main»; comprende la rev 6)** (prima su `main` la rev 5). Prima: **rev 6 · 16dic26** (sul ramo). Prima: **rev 5 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 5 su main»; comprende la rev 4; prima su `main` la rev 3). Prima: **rev 4 · 14dic26** (sul ramo). Prima: **rev 3 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 3 su main»; comprende la rev 2; prima su `main` la rev 1). Le regole `regole-14dic26b.rules` (documenti firmati) sono ✅ **PUBBLICATE da Christian in console il 14/12/2026** (sua conferma in chat: «Fatto»; testo in console non riletto da Claude). Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
+- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 8 · 16dic26 — sul ramo di lavoro, in attesa del via libera di Christian per `main`** (su `main` la rev 7). Prima: **rev 7 · 16dic26 — approvata da Christian e portata su `main` il 16/12/2026 («porta rev7 su main»; comprende la rev 6)** (prima su `main` la rev 5). Prima: **rev 6 · 16dic26** (sul ramo). Prima: **rev 5 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 5 su main»; comprende la rev 4; prima su `main` la rev 3). Prima: **rev 4 · 14dic26** (sul ramo). Prima: **rev 3 · 14dic26 — su `main` dal 14/12/2026** («Porta Titolari P.IVA rev 3 su main»; comprende la rev 2; prima su `main` la rev 1). Le regole `regole-14dic26b.rules` (documenti firmati) sono ✅ **PUBBLICATE da Christian in console il 14/12/2026** (sua conferma in chat: «Fatto»; testo in console non riletto da Claude). Prima: **rev 1 · 14dic26 — su `main` dal 14/12/2026** («Passa su main»; il
   repository **`spazioireos/titolari-p.iva`**, col punto, l'ha creato Christian il 14/12/2026). Indirizzo: https://spazioireos.github.io/titolari-p.iva/ Pages
   attivo da `main` (verificato il 14/12/2026: la pagina risponde). Il pulsante della pagina integrata (rev 13) punta qui.
 - **Dati**: Firebase progetto `spazio-ireos-foglio-ore` (lo stesso di Fogli ore, Dipendenti e Anagrafiche).
@@ -63,6 +63,17 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - 📄 **Modello ver8 (16/12/2026, Christian: «Togli "economica ai sensi degli artt. 12 e seguenti della L. 633/1941, senza ulteriore corrispettivo oltre a quello
   pattuito"»)**: solo il Word (nessun cambio all'app): art. 9 «… la piena titolarità dei diritti di utilizzazione. Il Professionista garantisce …» (tolto anche lo
   spazio prima). Solo nel Drive privato.
+- 🔴 **rev 8 (16/12/2026, Christian: «d'ora in poi in tutte le app il pulsante salva sia in rosso vivo e scritta gialla in alto a dx, ben visibile e si schiarisca
+  o diventi grigiolino se non utilizzabile», «Per gli incarichi da dare o altre cose omogeneizza le app collaboratori-dipendenti-titolari», «anche le etichette devono
+  essere il più possibile uguali, salvo specificità», anteprima e «parti»)**: (1) **💾 Salva** spostato in fondo a destra nella testata; con modifiche da salvare
+  rosso vivo `#e10600` con scritta gialla `#ffe600` (bordo `#7f0000`, 15px, alto 40px), senza niente da salvare grigiolino `#e5e7eb` con scritta `#9ca3af` e spento
+  (stesso aspetto nelle sei app). (2) **«Qualifica / ruolo» e «Ambito di lavoro» sono tendine** (tipo di campo `lista`, `LISTE`, `inLista`, `ALTRO`, stato `S.altro`)
+  con le stesse voci di Collaboratori e Dipendenti (18 qualifiche, 7 ambiti) più **«ALTRO…»**, che apre una casella di testo; un valore che non è nell'elenco non si
+  perde (la tendina mostra «ALTRO…» e la casella col valore). (3) Etichette uguali alle altre app: «Ambito di lavoro» (era «Ambito (scuola, servizio…)»), «Struttura
+  (nome istituto / centro)» (era «Struttura»), «Data contratto», «Data avvio», «Data conclusione» (erano «Data del/di …»), «Compenso: orario o a corpo» (era
+  «Compenso»). Dati, segnaposto e contratto invariati. ⚠️ Diciture scritte da Claude e approvate con l'anteprima. **Provato**: `collaudo/tp-rev8.cjs` **17/0**;
+  `tp-rev1` 32/0, `tp-rev2` 37/0, `tp-rev3` 23/0 (la qualifica si sceglie dalla tendina: attesa aggiornata, non aggirata), `tp-rev4` 14/0, `tp-rev5` 12/0 (15/0 col
+  ver10), `tp-rev6` 7/0, `tp-rev7` 5/0 (11/0 col ver10).
 - 🧾 **rev 7 (16/12/2026, Christian: «Togli modalità di esecuzione. Sposta a dx intestazione e l'oggetto lo metti centrato in grassetto. Separa i tre documenti
   (contratto vero e proprio, trattamento dati e incarico terzi)» → «Stesso file, pagine nuove»)**: tolta dal modulo la casella «Modalità di esecuzione» (gruppo
   «L'incarico»). Il dato `modalita` resta (campo di `F_INC`, valore di serie in `DEF_INC`, salvato come prima) e `{{MODALITA}}` funziona ancora con un modello di

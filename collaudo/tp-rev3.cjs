@@ -102,7 +102,7 @@ async function genera(pg, risp){
   }
   /* uomo, accesso solo comuni, corso sì, rimborso no, pausa vuota */
   await pg.locator('.voce', { hasText: 'VERDI' }).click(); await pg.waitForTimeout(300); await pg.click('#btnNuovoInc'); await pg.waitForTimeout(300);
-  await scrivi(pg, 'oggetto', 'Corso'); await scrivi(pg, 'qualifica', 'FORMATORE'); await scrivi(pg, 'struttura', 'SEDE'); await scrivi(pg, 'dataContratto', '01/02/2027'); await scrivi(pg, 'dataAvvio', '01/02/2027'); await scrivi(pg, 'dataConclusione', '08/05/2027');
+  await scrivi(pg, 'oggetto', 'Corso'); await ((await pg.$('[data-lista="qualifica"]')) ? (async () => { await pg.selectOption('[data-lista="qualifica"]', 'FORMATORE'); await pg.waitForTimeout(300); })() : scrivi(pg, 'qualifica', 'FORMATORE'));   /* dalla rev 8 la qualifica è una tendina */ await scrivi(pg, 'struttura', 'SEDE'); await scrivi(pg, 'dataContratto', '01/02/2027'); await scrivi(pg, 'dataAvvio', '01/02/2027'); await scrivi(pg, 'dataConclusione', '08/05/2027');
   await scrivi(pg, 'tariffa', '30'); await scrivi(pg, 'monteOre', '10'); await scrivi(pg, 'giornoLiq', '5');
   g = await genera(pg, [true]);
   T('V20 uomo: «nato», «Sig.»; «al 8» no: «all\'8 maggio 2027»; «il 5° giorno feriale»; [ ] tutti, [X] comuni; riga del corso GDPR vuota da firmare; frase del rimborso di serie', /nato in ESEMPIO/.test(g.t) && /Gentile Sig\. Luca Verdi/.test(g.t) && /all'8 maggio 2027/.test(g.t) && /il 5° giorno feriale/.test(g.t) && /\[ \] a tutti/.test(g.t) && /\[X\] esclusivamente/.test(g.t) && /altra prova\): ______________________________/.test(g.t) && /non è previsto alcun rimborso spese/.test(g.t), g.t.replace(/\n/g, ' ').slice(0, 300));

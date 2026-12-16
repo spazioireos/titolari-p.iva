@@ -11,7 +11,7 @@
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 7";
+var REV = "rev 8";
 var REV_DATA = "16dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
@@ -21,10 +21,10 @@ var LS_MOD = "spazioireos_piva_modello";   /* modello Word: {nome, b64, quando} 
 
 /* campi dell'incarico: [chiave, etichetta, tipo] (tipo: testo, area, data, num, scelta) */
 var F_INC = [
-  ["oggetto", "Oggetto dell'incarico", "area"], ["qualifica", "Qualifica / ruolo", "testo"],
-  ["ambito", "Ambito (scuola, servizio…)", "testo"], ["struttura", "Struttura", "testo"], ["luogo", "Comune e indirizzo", "testo"],
-  ["dataContratto", "Data del contratto", "data"], ["dataAvvio", "Data di avvio", "data"], ["dataConclusione", "Data di conclusione", "data"],
-  ["tipoComp", "Compenso", "scelta"], ["tariffa", "Tariffa oraria €", "num"], ["monteOre", "Massimale di ore (vuoto = non determinato)", "num"], ["importoCorpo", "Importo a corpo €", "num"],
+  ["oggetto", "Oggetto dell'incarico", "area"], ["qualifica", "Qualifica / ruolo", "lista"],
+  ["ambito", "Ambito di lavoro", "lista"], ["struttura", "Struttura (nome istituto / centro)", "testo"], ["luogo", "Comune e indirizzo", "testo"],
+  ["dataContratto", "Data contratto", "data"], ["dataAvvio", "Data avvio", "data"], ["dataConclusione", "Data conclusione", "data"],
+  ["tipoComp", "Compenso: orario o a corpo", "scelta"], ["tariffa", "Tariffa oraria €", "num"], ["monteOre", "Massimale di ore (vuoto = non determinato)", "num"], ["importoCorpo", "Importo a corpo €", "num"],
   ["regime", "Regime fiscale", "scelta"], ["rivalsa", "Rivalsa / cassa", "scelta"], ["cassaNome", "Nome della cassa professionale", "testo"], ["cassaPct", "Contributo della cassa %", "num"],
   ["note", "Note", "area"],
   /* rev 3: campi della lettera d'incarico di Christian (mappa «contratto_piva_mappa_campi», 14/12/2026) */
@@ -58,13 +58,26 @@ var SCELTE = {
   resp28: [["no", "no"], ["si", "sì"]], corsoGdpr: [["si", "sì"], ["no", "no"]],
   allegatoA: [["no", "no"], ["si", "sì"]], statutoInviati: [["no", "no"], ["si", "sì"]], docIdentita: [["no", "no"], ["si", "sì"]]
 };
+/* rev 8 (16/12/2026, Christian: «omogeneizza le app collaboratori-dipendenti-titolari»): le stesse tendine di Collaboratori e Dipendenti,
+   con «ALTRO…» che apre una casella di testo; un valore che non è nell'elenco resta (compare in «ALTRO…») */
+var LISTE = {
+  qualifica: ["INSEGNANTE", "INSEGNANTE/ISTRUTTORE", "TECNICO ESPERTO E/O ISTRUTTORE PER LABORATORI", "ASSISTENTE IN AREA SOCIO-EDUCATIVA",
+    "ASSISTENTE IN AREA SOCIO-EDUCATIVA / RICREATIVA", "ASSISTENTE EDUCATIVO/LUDICO-EDUCATIVO", "ASSISTENTE EDUCATIVO E/O ALLA COMUNICAZIONE",
+    "ANIMATORE / ASSISTENTE EDUCATIVO", "EDUCATORE", "COORDINATORE EDUCATIVO / REFERENTE", "SUPERVISORE", "FORMATORE", "IMPIEGATO",
+    "IMPIEGATO DI CONCETTO / REFERENTE DI UNITÀ PRODUTTIVA", "ADDETTO ALLE PULIZIE", "ADDETTO ALLA CUSTODIA", "ADDETTO ALLA CUSTODIA E/O ALLA VIGILANZA",
+    "ADDETTO AD ATTIVITA' SEGRETARIALI E/O DI CUSTODIA E VIGILANZA"],
+  ambito: ["ISTITUTO/I SCOLASTICO/I", "CENTRO/I DI AGGREGAZIONE", "SEDE SOCIETARIA", "UFFICIO/I", "DOMICILIO PROPRIO", "STRUTTURE VARIE SUL TERRITORIO",
+    "ALTRO/I LUOGO/I DEL TERRITORIO"]
+};
+var ALTRO = "__altro";
+function inLista(k, v){ return LISTE[k].indexOf(v) >= 0; }
 function etichettaInc(k){ for (var i = 0; i < F_INC.length; i++) if (F_INC[i][0] === k) return F_INC[i][1]; return k; }
 function tipoInc(k){ for (var i = 0; i < F_INC.length; i++) if (F_INC[i][0] === k) return F_INC[i][2]; return "testo"; }
 function sceltaTesto(k, v){ var L = SCELTE[k] || []; for (var i = 0; i < L.length; i++) if (L[i][0] === v) return L[i][1]; return ""; }
 
 /* ===== stato ===== */
 var S = { utente: null, ana: {}, inc: {}, orig: {}, sporche: {}, eliminati: {}, sel: null, aperto: null, cerca: "", vediArch: false,
-  caricato: false, errore: "", salvando: false, all: {}, allErr: "", allOcc: false };
+  caricato: false, errore: "", salvando: false, all: {}, allErr: "", allOcc: false, altro: {} };
 
 /* ===== utilità ===== */
 function esc(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
@@ -843,6 +856,13 @@ function campoInc(x, f){
   var lab = '<span>' + esc(f[1]) + '</span>';
   if (t === "area") return '<label class="fld fld-largo">' + lab + '<textarea data-inc="' + k + '" rows="2">' + esc(v || "") + '</textarea></label>';
   if (t === "scelta") return '<label class="fld">' + lab + '<select data-inc="' + k + '">' + SCELTE[k].map(function(o){ return '<option value="' + o[0] + '"' + (v === o[0] ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></label>';
+  if (t === "lista"){
+    var altro = !!(v && !inLista(k, v)) || !!S.altro[x.id + "|" + k], sel = altro ? ALTRO : (v || "");
+    return '<label class="fld">' + lab + '<select data-lista="' + k + '"><option value=""' + (sel === "" ? " selected" : "") + '></option>' +
+      LISTE[k].map(function(o){ return '<option value="' + esc(o) + '"' + (sel === o ? " selected" : "") + '>' + esc(o) + '</option>'; }).join("") +
+      '<option value="' + ALTRO + '"' + (altro ? " selected" : "") + '>ALTRO…</option></select>' +
+      (altro ? '<input data-inc="' + k + '" value="' + esc(v || "") + '" placeholder="scrivi qui" autocomplete="off" class="fld-altro">' : '') + '</label>';
+  }
   if (t === "num") return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(typeof v === "number" ? numTxt(v) : (v || "")) + '" inputmode="decimal" autocomplete="off"></label>';
   if (t === "data") return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(v || "") + '" placeholder="gg/mm/aaaa" inputmode="numeric" autocomplete="off"></label>';
   return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(v || "") + '" autocomplete="off"></label>';
@@ -906,10 +926,11 @@ function render(){
   }
   var m = modLeggi(), pers = persone();
   var h = '<header class="testa"><div class="tit"><span class="logo">🧾</span><div><div class="t1">Titolari di partita IVA</div><div class="t2">Spazio Ireos · incarichi e contratti</div></div><span class="rev">' + esc(REV) + ' · ' + esc(REV_DATA) + '</span></div>' +
-    '<div class="azioni"><button class="btn btn-salva" id="btnSalva" disabled>💾 Salva</button>' +
+    '<div class="azioni">' +
     '<button class="btn" id="btnModello" title="' + esc(m ? "Modello in uso: " + m.nome + " (caricato il " + quando(m.quando) + "). Premi per sostituirlo." : "Carica il modello Word del contratto con i segnaposto {{…}}") + '">📎 Modello Word' + (m ? " ✓" : "") + '</button>' +
     '<button class="btn" id="btnSegn">❓ Segnaposto</button><button class="btn" id="btnExcel">📊 Excel</button><button class="btn" id="btnBackup">📥 Backup</button><button class="btn" id="btnRipr">📂 Ripristina backup</button>' +
-    '<button class="btn" id="btnRileggi2">↻ Rileggi</button><button class="btn" id="btnEsci">Esci</button></div></header>';
+    '<button class="btn" id="btnRileggi2">↻ Rileggi</button><button class="btn" id="btnEsci">Esci</button>' +
+    '<button class="btn btn-salva" id="btnSalva" disabled>💾 Salva</button></div></header>';   /* rev 8: in alto a destra, rosso vivo con scritta gialla */
   if (S.errore) h += '<div class="avv avv-rosso fascia">' + esc(S.errore) + ' <button class="btn btn-mini" id="btnRileggi">↻ Rileggi</button></div>';
   if (!S.caricato && !S.errore) h += '<div class="fascia carica">Leggo l\'archivio…</div>';
   h += '<div class="corpo"><aside class="lista"><input class="cerca" id="cerca" placeholder="🔎 Cerca: cognome, nome, partita IVA" value="' + esc(S.cerca) + '">' +
@@ -973,6 +994,11 @@ function legaApp(){
       cambiaInc(k, e.target.value); aggiornaCalcolo();
     };
     sch.onchange = function(e){
+      var kl = e.target.getAttribute("data-lista");
+      if (kl && S.aperto){ var chiave = S.aperto + "|" + kl, val = e.target.value;
+        if (val === ALTRO){ S.altro[chiave] = true; var xa = S.inc[S.aperto]; if (xa && inLista(kl, xa[kl] || "")) cambiaInc(kl, ""); }
+        else { delete S.altro[chiave]; cambiaInc(kl, val); }
+        render(); var ia = document.querySelector('[data-inc="' + kl + '"]'); if (ia) ia.focus(); return; }
       var k = e.target.getAttribute("data-inc"); if (!k) return;
       cambiaInc(k, e.target.value);
       if (tipoInc(k) === "scelta"){ render(); return; }
