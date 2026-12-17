@@ -11,8 +11,8 @@
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 9";
-var REV_DATA = "16dic26";
+var REV = "rev 10";
+var REV_DATA = "17dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
 var COLL_ANA = "anagrafiche";
@@ -544,7 +544,8 @@ function moduloAllegato(o){
   var a = S.ana[o.anaId] || {}, m = o.meta || {};
   var nonSalvati = Object.keys(S.inc).some(function(k){ return S.inc[k].anaId === o.anaId && !S.orig[k]; });
   var tipo = m.tipo || "contratto", inc = o.nuovo ? o.incId : (m.incaricoId || "");
-  apriModale('<div class="mod-tit">' + (o.nuovo ? "📎 Allega un documento firmato" : "✎ Dati del documento allegato") + '</div>' +
+  apriModale('<div class="mod-tit-riga"><div class="mod-tit">' + (o.nuovo ? "📎 Allega un documento firmato" : "✎ Dati del documento allegato") + '</div>' +
+    '<button class="btn btn-verde btn-salva-box" id="allOk">' + (o.nuovo ? "⬆ Carica nell'archivio" : "💾 Salva i dati") + '</button></div>' +   /* rev 10: Salva in alto a destra della finestra */
     '<p class="mod-txt">Persona: <b>' + esc(nomeIntero(a) || m.nome || "") + '</b> · file <b>' + esc(o.nuovo ? o.nomeFile : m.nomeFile) + '</b> (' + dimTxt(o.nuovo ? o.byte : m.byte) + ')</p>' +
     '<div class="grp-campi">' +
     '<label class="fld"><span>Che documento è</span><select id="allTipo">' + ALL_TIPI.map(function(t){ return '<option value="' + t[0] + '"' + (t[0] === tipo ? " selected" : "") + '>' + esc(t[1]) + '</option>'; }).join("") + '</select></label>' +
@@ -552,14 +553,14 @@ function moduloAllegato(o){
     '<label class="fld fld-largo"><span>Note (facoltative, max 200 caratteri)</span><input id="allNote" maxlength="200" autocomplete="off" value="' + esc(m.note || "") + '"></label></div>' +
     (nonSalvati ? '<p class="mod-txt">Gli incarichi non ancora salvati col 💾 non compaiono qui: salvali e poi aggancia il documento con «✎ Dati».</p>' : '') +
     (o.nuovo ? '<p class="mod-txt">Il documento va <b>subito</b> nell\'archivio (non serve il 💾).</p>' : '') +
-    '<div id="allStato" class="mod-txt"></div><div class="mod-azioni"><button class="btn" id="allAnn">Annulla</button><button class="btn btn-verde btn-salva-box" id="allOk">' + (o.nuovo ? "⬆ Carica nell'archivio" : "💾 Salva i dati") + '</button></div>');
+    '<div id="allStato" class="mod-txt"></div><div class="mod-azioni"><button class="btn btn-annulla-main" id="allAnn">Annulla</button></div>');   /* rev 10: Annulla in fondo, morello */
   document.getElementById("allAnn").onclick = function(){ if (!S.allOcc) chiudiModale(); };
   document.getElementById("allOk").onclick = function(){
     if (S.allOcc) return;
-    var bt = this, st = document.getElementById("allStato");
+    var bt = this, st = document.getElementById("allStato"), an = document.getElementById("allAnn");
     var dati = { tipo: document.getElementById("allTipo").value, incaricoId: document.getElementById("allInc").value, note: document.getElementById("allNote").value.replace(/^\s+|\s+$/g, "").slice(0, 200) };
     dati.incaricoDesc = dati.incaricoId ? (incDesc(dati.incaricoId) || m.incaricoDesc || "") : "";
-    S.allOcc = true; bt.disabled = true;
+    S.allOcc = true; bt.disabled = true; an.disabled = true;   /* rev 10: mentre carica Annulla non si usa: grigiolino */
     if (o.nuovo){
       st.textContent = "Preparo il file…";
       sha256(o.buf).then(function(h){
@@ -571,14 +572,14 @@ function moduloAllegato(o){
         S.all[meta.id] = meta; S.allOcc = false; chiudiModale(); render();
         toast("✓ Documento allegato nell'archivio: " + meta.nomeFile, "#15803d");
       }).catch(function(e){
-        S.allOcc = false; bt.disabled = false; st.textContent = "";
+        S.allOcc = false; bt.disabled = false; an.disabled = false; st.textContent = "";
         window.alert("⚠️ Documento NON allegato: " + errAll(e) + ".\n\n" + (e && e.pulito === false ? "Potrebbero essere rimasti nell'archivio dei pezzi senza scheda: non si vedono e non danno fastidio." : "Nell'archivio non è rimasto niente a metà.") + " Riprova quando la linea è buona.");
       });
     } else {
       dati.modificato = Date.now();
       attesaMax(db.collection(COLL_ALL).doc(m.id).update(dati), 15000).then(function(){
         Object.keys(dati).forEach(function(k){ m[k] = dati[k]; }); S.allOcc = false; chiudiModale(); render(); toast("✓ Dati del documento salvati.", "#15803d");
-      }).catch(function(e){ S.allOcc = false; bt.disabled = false; window.alert("⚠️ Dati del documento NON salvati: " + errAll(e) + "."); });
+      }).catch(function(e){ S.allOcc = false; bt.disabled = false; an.disabled = false; window.alert("⚠️ Dati del documento NON salvati: " + errAll(e) + "."); });
     }
   };
 }
@@ -912,7 +913,7 @@ function htmlIncarico(x){
   var m = modLeggi();
   h += '<div class="inc-azioni"><button class="btn btn-verde" data-genera="' + esc(x.id) + '">📄 Genera contratto</button>' +
     '<button class="btn btn-rosso" data-elimina="' + esc(x.id) + '">🗑 Elimina incarico</button>' +
-    (S.sporche[x.id] ? '<button class="btn" data-annulla="' + esc(x.id) + '">↶ Annulla le modifiche</button>' : '') + '</div>';
+    (S.sporche[x.id] ? '<button class="btn btn-annulla-main" data-annulla="' + esc(x.id) + '">↶ Annulla le modifiche</button>' : '') + '</div>';
   h += htmlAllegatiInc(x);
   h += '<div class="mod-box">' + (m ? 'Modello Word: «' + esc(m.nome) + '» (in questo browser).' : 'Nessun modello Word in questo browser: si carica col pulsante «📎 Modello Word».') + '</div>';
   return h + '</div></div>';

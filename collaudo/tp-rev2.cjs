@@ -34,7 +34,7 @@ async function apriRossi(pg){ await pg.locator('.voce', { hasText: 'ROSSI' }).cl
 (async () => {
   const br = await chromium.launch();
   const A = await apri(br, 'tp2a'); const pg = A.pg;
-  T('R01 targhetta rev 2 o successiva', /rev [2-9][0-9]* · /.test(await pg.innerText('.testa .rev')), await pg.innerText('.testa .rev'));
+  T('R01 targhetta rev 2 o successiva', (m => m && +m[1] >= 2)(/rev (\d+) · /.exec(await pg.innerText('.testa .rev'))), await pg.innerText('.testa .rev'));
   await apriRossi(pg);
   let sc = await pg.innerText('#scheda');
   T('R02 scheda della persona: «📎 Documenti firmati (0)», pulsante «Allega contratto firmato», «Nessun documento allegato»', /📎 Documenti firmati \(0\)/.test(sc) && /Nessun documento allegato/.test(sc) && !!(await pg.$('[data-allega="A1"][data-allinc=""]')));

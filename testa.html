@@ -171,6 +171,21 @@ button{ font-family:inherit; }
 /* rev 8: anche i Salva dei riquadri (finestra del documento firmato) */
 .btn.btn-salva-box{ background:#e10600; color:#ffe600; border:2px solid #7f0000; font-weight:900; box-shadow:0 2px 6px rgba(0,0,0,.3); }
 .btn.btn-salva-box:disabled{ background:#e5e7eb; color:#9ca3af; border-color:#cbd5e1; box-shadow:none; cursor:default; }
+/* rev 10 (17/12/2026, Christian: «fai subito i Salva spostati in alto a destra del loro riquadro (usa il rosso acceso come colore pulsante) e «Annulla» lascialo
+   in fondo con pulsante morello e scritta gialla. Se non utilizzabili siano grigiolini»): Salva nella riga del titolo, a destra; Annulla in fondo, morello */
+.mod-tit-riga{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.mod-tit-riga .mod-tit{ flex:1 1 200px; min-width:0; }
+.mod-tit-riga .btn{ margin-left:auto; }
+.btn.btn-salva-box{ font-size:15px; min-height:40px; padding:8px 18px; border-radius:8px; cursor:pointer; }
+.btn.btn-annulla-main{ background:#5b2a6b; color:#ffe600; border:2px solid #3b1846; font-weight:800; font-size:14.5px; min-height:36px; padding:6px 16px; border-radius:8px; cursor:pointer; }
+/* rev 10: quando la testata va a capo (sotto i 1180px) il 💾 resta in alto a destra, nella riga del titolo, senza coprirlo */
+@media (max-width:1179px){
+  .testa .btn.btn-salva{ position:absolute; top:7px; right:12px; }
+  .testa .tit{ padding-right:118px; min-width:0; flex:1 1 auto; }
+  .testa .tit > div{ min-width:0; }
+}
+@media (max-width:900px){ .testa{ position:relative; } }
+.btn.btn-annulla-main:disabled{ background:#e5e7eb; color:#9ca3af; border-color:#cbd5e1; cursor:default; }
 </style>
 </head>
 <body>
