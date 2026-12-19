@@ -11,8 +11,8 @@
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 10";
-var REV_DATA = "17dic26";
+var REV = "rev 11";
+var REV_DATA = "19dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
 var COLL_ANA = "anagrafiche";
@@ -551,7 +551,7 @@ function moduloAllegato(o){
     '<label class="fld"><span>Che documento è</span><select id="allTipo">' + ALL_TIPI.map(function(t){ return '<option value="' + t[0] + '"' + (t[0] === tipo ? " selected" : "") + '>' + esc(t[1]) + '</option>'; }).join("") + '</select></label>' +
     '<label class="fld"><span>Incarico a cui si riferisce</span><select id="allInc">' + opzioniInc(o.anaId, inc) + '</select></label>' +
     '<label class="fld fld-largo"><span>Note (facoltative, max 200 caratteri)</span><input id="allNote" maxlength="200" autocomplete="off" value="' + esc(m.note || "") + '"></label></div>' +
-    (nonSalvati ? '<p class="mod-txt">Gli incarichi non ancora salvati col 💾 non compaiono qui: salvali e poi aggancia il documento con «✎ Dati».</p>' : '') +
+    (nonSalvati ? '<p class="mod-txt">Gli incarichi non ancora salvati col 💾 non compaiono qui: salvali e poi aggancia il documento con «📝 Dati».</p>' : '') +
     (o.nuovo ? '<p class="mod-txt">Il documento va <b>subito</b> nell\'archivio (non serve il 💾).</p>' : '') +
     '<div id="allStato" class="mod-txt"></div><div class="mod-azioni"><button class="btn btn-annulla-main" id="allAnn">Annulla</button></div>');   /* rev 10: Annulla in fondo, morello */
   document.getElementById("allAnn").onclick = function(){ if (!S.allOcc) chiudiModale(); };
@@ -609,8 +609,8 @@ function htmlAllegato(m, conInc){
   var vedi = /^(application\/pdf|image\/)/.test(m.mime || "");
   return '<div class="all-riga"><span class="all-tipo">' + esc(allTipoTesto(m.tipo)) + '</span><span class="all-nome">📄 ' + esc(m.nomeFile) + '</span>' +
     '<span class="all-info">' + dimTxt(m.byte) + ' · allegato il ' + esc(quando(m.caricato)) + (conInc ? ' · ' + (inc ? 'incarico: ' + esc(inc) : 'nessun incarico in particolare') : '') + (m.note ? ' · ' + esc(m.note) : '') + '</span>' +
-    '<span class="all-az">' + (vedi ? '<button class="btn btn-mini" data-allapri="' + esc(m.id) + '">👁 Apri</button>' : '') + '<button class="btn btn-mini" data-allscarica="' + esc(m.id) + '">⬇ Scarica</button>' +
-    '<button class="btn btn-mini" data-alldati="' + esc(m.id) + '">✎ Dati</button><button class="btn btn-mini btn-rosso" data-allelimina="' + esc(m.id) + '">🗑</button></span></div>';
+    '<span class="all-az">' + (vedi ? '<button class="btn btn-mini" data-allapri="' + esc(m.id) + '">👁️ Apri</button>' : '') + '<button class="btn btn-mini" data-allscarica="' + esc(m.id) + '">⬇️ Scarica</button>' +
+    '<button class="btn btn-mini" data-alldati="' + esc(m.id) + '">📝 Dati</button><button class="btn btn-mini btn-rosso" data-allelimina="' + esc(m.id) + '">🗑</button></span></div>';
 }
 function htmlAllegatiPersona(a){
   var L = allDi(a.id);
@@ -925,7 +925,7 @@ function render(){
   if (S.utente.email !== ADMIN_MAIL){
     app.innerHTML = '<div class="accesso"><h1>Titolari di partita IVA</h1><div class="avv avv-rosso">Accesso non consentito: questa webapp è solo per l\'amministrazione.</div>' +
       '<p class="mod-txt">Questo browser è entrato con un altro account (' + esc(S.utente.email) + '), per esempio in Fogli ore in un\'altra scheda. Quella scheda resta aperta e funziona.</p>' +
-      '<button class="btn" id="btnAltro">Entra come amministratore</button></div>';
+      '<button class="btn" id="btnAltro">🔑 Entra come amministratore</button></div>';
     document.getElementById("btnAltro").onclick = function(){ S.utente = null; render(); };
     return;
   }
@@ -934,9 +934,9 @@ function render(){
     '<div class="azioni">' +
     '<button class="btn" id="btnModello" title="' + esc(m ? "Modello in uso: " + m.nome + " (caricato il " + quando(m.quando) + "). Premi per sostituirlo." : "Carica il modello Word del contratto con i segnaposto {{…}}") + '">📎 Modello Word' + (m ? " ✓" : "") + '</button>' +
     '<button class="btn" id="btnSegn">❓ Segnaposto</button><button class="btn" id="btnExcel">📊 Excel</button><button class="btn" id="btnBackup">📥 Backup</button><button class="btn" id="btnRipr">📂 Ripristina backup</button>' +
-    '<button class="btn" id="btnRileggi2">↻ Rileggi</button><button class="btn" id="btnEsci">Esci</button>' +
+    '<button class="btn" id="btnRileggi2">🔄 Rileggi</button><button class="btn" id="btnEsci">🚪 Esci</button>' +
     '<button class="btn btn-salva" id="btnSalva" disabled>💾 Salva</button></div></header>';   /* rev 8: in alto a destra, rosso vivo con scritta gialla */
-  if (S.errore) h += '<div class="avv avv-rosso fascia">' + esc(S.errore) + ' <button class="btn btn-mini" id="btnRileggi">↻ Rileggi</button></div>';
+  if (S.errore) h += '<div class="avv avv-rosso fascia">' + esc(S.errore) + ' <button class="btn btn-mini" id="btnRileggi">🔄 Rileggi</button></div>';
   if (!S.caricato && !S.errore) h += '<div class="fascia carica">Leggo l\'archivio…</div>';
   h += '<div class="corpo"><aside class="lista"><input class="cerca" id="cerca" placeholder="🔎 Cerca: cognome, nome, partita IVA" value="' + esc(S.cerca) + '">' +
     '<div class="filtri"><label class="chk" style="font-size:13px"><input type="checkbox" id="vediArch"' + (S.vediArch ? " checked" : "") + '> mostra anche gli archiviati</label></div>' +
@@ -965,7 +965,7 @@ function elencoSegnaposto(){
   var esempio = mappaSegn({ anaId: "", tipoComp: "ora", regime: "forf", rivalsa: "no" });
   apriModale('<div class="mod-tit">Segnaposto del modello Word</div><p class="mod-txt">Scrivi nel tuo modello Word i nomi fra doppie graffe, per esempio <b>{{COGNOME}}</b> o <b>{{PARTITA_IVA}}</b>. Valgono anche scritti a parole ({{PARTITA IVA}}, {{Data di avvio}}). Gli importi escono come «1.234,56»: scrivi «€» nel modello.</p>' +
     '<div class="mod-scroll"><table class="tab-piano"><tr><th>Segnaposto</th></tr>' + Object.keys(esempio).map(function(k){ return '<tr><td>{{' + esc(k) + '}}</td></tr>'; }).join("") + '</table></div>' +
-    '<div class="mod-azioni"><button class="btn" id="btnChiudiMod">Chiudi</button></div>');
+    '<div class="mod-azioni"><button class="btn" id="btnChiudiMod">↩️ Chiudi</button></div>');
   document.getElementById("btnChiudiMod").onclick = chiudiModale;
 }
 function legaApp(){
@@ -1030,3 +1030,33 @@ if (fbOk){
     if (u && u.email === ADMIN_MAIL) carica();
   });
 } else render();
+/* rev 11 (Christian, 18-19/12/2026, come Collaboratori rev 39, USOINT ver188, Dipendenti ver244, Fogli ore rev 47): colori dei pulsanti uguali
+   in tutte le app. Excel = verde RAL 6037, Word e contratti = blu RAL 5005, cancellare = rosso #960018, «Annulla» = morello con scritta gialla,
+   tutti gli altri = tortora chiaro con scritta morello in grassetto (e un'icona accanto al nome). Restano come sono: Salva rosso (anche «Entra»),
+   gli «Annulla» gia' morello, l'elenco delle persone. Il colore si mette con l'attributo data-col sui soli <button>; data-col-tieni lo lascia com'e'. */
+(function(){
+var st=document.createElement('style');st.textContent=
+'button[data-col=xls]:not(:disabled){background:#008B29!important;color:#fff!important;box-shadow:inset 0 0 0 2px #00611d!important;border-color:#00611d!important;font-weight:700!important}'+
+'button[data-col=doc]:not(:disabled){background:#154889!important;color:#fff!important;box-shadow:inset 0 0 0 2px #0e3460!important;border-color:#0e3460!important;font-weight:700!important}'+
+'button[data-col=del]:not(:disabled){background:#960018!important;color:#fff!important;box-shadow:inset 0 0 0 2px #5e000f!important;border-color:#5e000f!important;font-weight:700!important}'+
+'button[data-col=ann]:not(:disabled){background:#5b2a6b!important;color:#ffe600!important;box-shadow:inset 0 0 0 2px #3b1846!important;border-color:#3b1846!important;font-weight:800!important}'+
+'button[data-col=alt]:not(:disabled){background:#d8cdb0!important;color:#5b2a6b!important;box-shadow:inset 0 0 0 2px #a08f65!important;border-color:#a08f65!important;font-weight:700!important}'+
+'button[data-col=xls]:disabled,button[data-col=doc]:disabled,button[data-col=del]:disabled,button[data-col=alt]:disabled,button[data-col=ann]:disabled{background:#e5e7eb!important;color:#9ca3af!important;border-color:#cbd5e1!important;box-shadow:none!important}';
+document.head.appendChild(st);
+function colTipo(b){
+ var t=(b.innerText||b.textContent||'').replace(/\s+/g,' ').replace(/^\s+|\s+$/g,''),ti=b.title||'',bg=getComputedStyle(b).backgroundColor.replace(/\s/g,'');
+ if(b.hasAttribute('data-col-tieni'))return 'keep';
+ if(/btn-salva|btn-annulla-main|\bvoce\b/.test(b.className))return 'keep';               /* Salva rosso (anche «Entra»), Annulla morello, elenco delle persone */
+ if(bg==='rgb(225,6,0)'||bg==='rgb(91,42,107)')return 'keep';
+ if(/Annulla/.test(t))return 'ann';                                                       /* «Annulla, se presente, sia sempre morello» */
+ if(!t)return 'keep';
+ if(/Excel|xlsx/i.test(t))return 'xls';
+ if(/Word|docx|Genera contratto/i.test(t))return 'doc';
+ if(/Elimina|\ud83d\uddd1|Svuota|^Togli|Cancella|Rimuovi/.test(t))return 'del';
+ return 'alt';
+}
+var att=false;
+function colGiro(){att=false;var bs=document.querySelectorAll('button');for(var i=0;i<bs.length;i++){var b=bs[i],t=b.textContent+'|'+b.title+'|'+b.className;if(b.getAttribute('data-colt')===t&&b.hasAttribute('data-col'))continue;b.setAttribute('data-colt',t);b.setAttribute('data-col',colTipo(b));}}
+function avvia(){colGiro();new MutationObserver(function(){if(!att){att=true;requestAnimationFrame(colGiro)}}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class']});}
+if(document.body)avvia();else document.addEventListener('DOMContentLoaded',avvia);
+})();

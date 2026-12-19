@@ -15,6 +15,7 @@ NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev7.cjs 8340 [modello-v
 NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev8.cjs 8340
 NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev9.cjs 8340 [modello-vero.docx]   # serve /tpiva8/ (localizza.py su git show 37958cd:index.html)
 NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev10.cjs 8340 [cartella-png]   # serve /tpiva9/ (localizza.py su git show 065bb87:index.html)
+NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev11.cjs 8340   # serve /tpiva10/ (localizza.py su git show 2b7a46b:index.html)
 ```
 
 | Script | Che cosa prova | Esito |
@@ -28,6 +29,7 @@ NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev10.cjs 8340 [cartella
 | `tp-rev8.cjs` | rev 8: 💾 rosso vivo / grigiolino in alto a destra, etichette uguali alle altre app, tendine «Qualifica / ruolo» (18 voci) e «Ambito di lavoro» (7 voci) con «ALTRO…», valore fuori elenco non perso, salvataggio, 390px | **17/0** il 16/12/2026 |
 | `tp-rev9.cjs` | rev 9: graffe staccate da Word (graffa di chiusura o di apertura staccata dal resto del segnaposto) riattaccate; rev 8 a confronto in `/tpiva8/`; graffe sole lasciate; `<w:t>` bilanciati. Col modello vero (16dic26 ver10): rev 8 lascia 6 segnaposto, rev 9 nessuno, PDF di 7 pagine | **9/0** (modello vero 6/0) |
 | `tp-rev10.cjs` | rev 10: Salva della finestra del documento firmato in alto a destra (riga del titolo), rosso acceso; «Annulla» in fondo, morello con scritta gialla; grigiolini mentre carica; «↶ Annulla le modifiche» morello; 💾 della pagina in alto a destra anche quando la testata va a capo (1024, 768, 390px), non coperto e non sopra al titolo; Annulla non salva, Salva salva; rev 9 a confronto in `/tpiva9/` | **24/0** il 17/12/2026 |
+| `tp-rev11.cjs` | rev 11: colori dei pulsanti (Excel verde, Word blu, cancellare rosso, Annulla morello, gli altri tortora con scritta morello e icona), stessi pulsanti della rev 10 salvo le icone, 💾 in alto a destra, Elimina con conferma, Excel, Chiudi, Esci, 390px, rev 10 a confronto in `/tpiva10/` | **19/0** il 19/12/2026 |
 | `tp-rev2.cjs` | documenti firmati allegati: tipi e dimensioni rifiutati, caricamento subito nell'archivio (scheda + pezzi, SHA-256), file da 1,1 MB in 3 pezzi, Scarica e Apri con gli stessi byte, ✎ Dati, pezzo alterato che non si consegna, eliminazione con conferma, documenti che restano eliminando l'incarico, backup con/senza documenti, backup rovinato rifiutato, ripristino senza doppioni, scheda che non arriva (pezzi tolti), lettura negata (il resto funziona), .p7m, incarico non salvato, 390px | **37/0** il 14/12/2026; **38/0** il 17/12/2026 (R01: targhetta confrontata come numero) |
 
 ⚠️ Non provati da qui: Firebase vero (le regole `regole-14dic26.rules` vanno pubblicate), il modello Word vero di Christian, l'apertura del .docx in Word.
