@@ -45,7 +45,7 @@ async function prepara(pg){
   T('R00 rev 10 (prima): nessun data-col, «Esci» senza icona', !(await A.pg.$('button[data-col]')) && t10.includes('Esci'), t10.join(' | '));
   await A.ctx.close();
   const B = await entra(br, 'tpiva', 'tp11b'); const pg = B.pg; await prepara(pg); const t11 = await visibili(pg);
-  T('R01 targhetta rev 11', /rev 11 · /.test(await pg.innerText('.testa .rev')), await pg.innerText('.testa .rev'));
+  T('R01 targhetta rev 11 o successiva', (m => m && +m[1] >= 11)(/rev (\d+) · /.exec(await pg.innerText('.testa .rev'))), await pg.innerText('.testa .rev'));
   T('R02 stessi pulsanti della rev 10, cambiano solo le icone volute', JSON.stringify(t11.map(comeRev10)) === JSON.stringify(t10), t11.join(' | '));
   T('R03 ogni pulsante visibile ha il suo colore (data-col)', await pg.$$eval('button', bs => bs.filter(b => b.offsetParent).every(b => b.hasAttribute('data-col'))));
   const ex = await st(pg, '#btnExcel'), mo = await st(pg, '#btnModello'), ge = await st(pg, '[data-genera]');

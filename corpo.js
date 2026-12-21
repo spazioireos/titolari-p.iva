@@ -11,8 +11,8 @@
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 11";
-var REV_DATA = "19dic26";
+var REV = "rev 12";
+var REV_DATA = "21dic26";
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
 var COLL_ANA = "anagrafiche";
@@ -856,10 +856,26 @@ function htmlScheda(a){
   h += htmlAllegatiPersona(a);
   return h;
 }
+/* rev 12 (21/12/2026, Christian: «In collaboratori, quando inserisco un servizio, proponimi servizi già registrati per facilitarmi» → «fai lo stesso in
+   dipendenti e partita iva» → «Oggetto e Struttura»): i valori già scritti negli ALTRI incarichi, senza doppioni (maiuscole e spazi ignorati), in ordine alfabetico. */
+function suggInc(k, xid){
+  var visti = {}, out = [];
+  Object.keys(S.inc).forEach(function(id){ if (id === xid) return; var v = String((S.inc[id] || {})[k] || "").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
+    if (!v) return; var c = v.toUpperCase(); if (visti[c]) return; visti[c] = 1; out.push(v); });
+  out.sort(function(a, b){ var A = a.toUpperCase(), B = b.toUpperCase(); return A < B ? -1 : (A > B ? 1 : 0); });
+  return out;
+}
+function corto(t, n){ return t.length > n ? t.slice(0, n - 1) + "…" : t; }
 function campoInc(x, f){
   var k = f[0], t = f[2], v = x[k];
   var lab = '<span>' + esc(f[1]) + '</span>';
-  if (t === "area") return '<label class="fld fld-largo">' + lab + '<textarea data-inc="' + k + '" rows="2">' + esc(v || "") + '</textarea></label>';
+  if (t === "area"){
+    var rip = "";
+    if (k === "oggetto"){ var so = suggInc("oggetto", x.id);   /* rev 12: tendina per riprendere un oggetto già scritto in un altro incarico */
+      if (so.length) rip = '<select data-riprendi="oggetto" class="fld-riprendi" title="Copia qui l\'oggetto di un altro incarico"><option value="">📋 Riprendi un oggetto già scritto…</option>' +
+        so.map(function(o){ return '<option value="' + esc(o) + '">' + esc(corto(o, 90)) + '</option>'; }).join("") + '</select>'; }
+    return '<label class="fld fld-largo">' + lab + rip + '<textarea data-inc="' + k + '" rows="2">' + esc(v || "") + '</textarea></label>';
+  }
   if (t === "scelta") return '<label class="fld">' + lab + '<select data-inc="' + k + '">' + SCELTE[k].map(function(o){ return '<option value="' + o[0] + '"' + (v === o[0] ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></label>';
   if (t === "lista"){
     var altro = !!(v && !inLista(k, v)) || !!S.altro[x.id + "|" + k], sel = altro ? ALTRO : (v || "");
@@ -870,6 +886,9 @@ function campoInc(x, f){
   }
   if (t === "num") return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(typeof v === "number" ? numTxt(v) : (v || "")) + '" inputmode="decimal" autocomplete="off"></label>';
   if (t === "data") return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(v || "") + '" placeholder="gg/mm/aaaa" inputmode="numeric" autocomplete="off"></label>';
+  if (k === "struttura"){ var ss = suggInc("struttura", x.id);   /* rev 12: suggerimenti con le strutture degli altri incarichi */
+    return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(v || "") + '" autocomplete="off" list="tp-sugg-struttura" title="Scrivi o scegli una struttura già registrata">' +
+      '<datalist id="tp-sugg-struttura">' + ss.map(function(o){ return '<option value="' + esc(o) + '"></option>'; }).join("") + '</datalist></label>'; }
   return '<label class="fld">' + lab + '<input data-inc="' + k + '" value="' + esc(v || "") + '" autocomplete="off"></label>';
 }
 function htmlCalcolo(x){
@@ -999,6 +1018,11 @@ function legaApp(){
       cambiaInc(k, e.target.value); aggiornaCalcolo();
     };
     sch.onchange = function(e){
+      if (e.target.getAttribute("data-riprendi") === "oggetto" && S.aperto){ var xo = S.inc[S.aperto], nv = e.target.value;   /* rev 12 */
+        if (!nv || !xo){ e.target.value = ""; return; }
+        var gia = String(xo.oggetto || "").replace(/^\s+|\s+$/g, "");
+        if (gia && gia !== nv && !confirm("Sostituire l'oggetto scritto adesso con quello scelto?\n\nAdesso: " + corto(gia, 200) + "\n\nScelto: " + corto(nv, 200))){ e.target.value = ""; return; }
+        cambiaInc("oggetto", nv); render(); var ta = document.querySelector('[data-inc="oggetto"]'); if (ta) ta.focus(); return; }
       var kl = e.target.getAttribute("data-lista");
       if (kl && S.aperto){ var chiave = S.aperto + "|" + kl, val = e.target.value;
         if (val === ALTRO){ S.altro[chiave] = true; var xa = S.inc[S.aperto]; if (xa && inLista(kl, xa[kl] || "")) cambiaInc(kl, ""); }
