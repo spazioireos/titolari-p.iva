@@ -38,3 +38,6 @@ NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev13.cjs 8340   # serve
 | `tp-rev2.cjs` | documenti firmati allegati: tipi e dimensioni rifiutati, caricamento subito nell'archivio (scheda + pezzi, SHA-256), file da 1,1 MB in 3 pezzi, Scarica e Apri con gli stessi byte, ✎ Dati, pezzo alterato che non si consegna, eliminazione con conferma, documenti che restano eliminando l'incarico, backup con/senza documenti, backup rovinato rifiutato, ripristino senza doppioni, scheda che non arriva (pezzi tolti), lettura negata (il resto funziona), .p7m, incarico non salvato, 390px | **37/0** il 14/12/2026; **38/0** il 17/12/2026 (R01: targhetta confrontata come numero) |
 
 ⚠️ Non provati da qui: Firebase vero (le regole `regole-14dic26.rules` vanno pubblicate), il modello Word vero di Christian, l'apertura del .docx in Word.
+
+## Collaudo integrato del 23/12/2026 (dopo Fase 0 e prime versioni della Fase 1)
+`tp-rev11` R17: aspetta l'attributo `data-col` di «Entra» (lo script dei colori gira al fotogramma dopo): falliva 1 volta su 4. Attesa aggiornata, non aggirata. 4/4 giri 19/0.

@@ -75,6 +75,7 @@ async function prepara(pg){
   T('R16 390px: nessuno scorrimento laterale', await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   pg.removeAllListeners('dialog'); pg.on('dialog', d => d.accept().catch(() => {}));
   await pg.click('#btnEsci'); await pg.waitForSelector('#lgMail', { timeout: 10000 }).catch(() => {});
+  await pg.waitForFunction(() => { const x = document.getElementById('lgOk'); return x && x.getAttribute('data-col'); }, null, { timeout: 3000 }).catch(() => {}); // lo script dei colori gira al fotogramma dopo
   const lg = await st(pg, '#lgOk');
   T('R17 «🚪 Esci» esce ancora; «Entra» resta com\'era (verde)', !!(await pg.$('#lgMail')) && lg.col_ === 'keep' && lg.bg === 'rgb(21, 128, 61)', JSON.stringify(lg));
   T('R18 zero errori di pagina', pg.E.length === 0, pg.E.join(' | '));
