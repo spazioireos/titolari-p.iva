@@ -11,8 +11,10 @@
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 12";
-var REV_DATA = "21dic26";
+var REV = "rev 13";
+var REV_DATA = "23dic26";
+/* rev 13 (23/12/2026, Fase 1): libreria comune v1, registro degli errori nel browser (spazioireos_errori). Senza libreria l'app funziona come prima. */
+if (window.GSI && GSI.errori) { GSI.errori.avvia("Titolari P.IVA", REV); }
 var SCHEMA = 1;
 var COLL = "incarichiPiva";
 var COLL_ANA = "anagrafiche";
@@ -207,6 +209,7 @@ var fbOk = typeof firebase !== "undefined" && firebaseConfig.projectId && fireba
 var auth = null, db = null;
 if (fbOk){ firebase.initializeApp(firebaseConfig); auth = firebase.auth(); db = firebase.firestore(); }
 function erroreTesto(e){
+  if (window.GSI && GSI.errori) { GSI.errori.registra("database", ((e && e.code) ? e.code + ": " : "") + ((e && e.message) || ""), ""); }
   var c = (e && e.code) || "", m = String((e && e.message) || "");
   if (/permission/i.test(c) || /permission/i.test(m)) return "il database ha negato il permesso (le regole nuove sono pubblicate in console?)";
   if (/unavailable|deadline|offline/i.test(c + " " + m)) return "non c'è collegamento: riprova quando torna la linea";
@@ -304,6 +307,7 @@ function salva(){
     S.salvando = false;
     ids.forEach(function(id){ if (S.orig[id]){ S.inc[id].ver = S.orig[id].ver; S.inc[id].modificato = S.orig[id].modificato; } else { S.inc[id].creato = 0; S.inc[id].ver = 0; } });
     render();
+    if (e && e.scaduto && window.GSI && GSI.errori) { GSI.errori.registra("salvataggio", "il database non ha risposto entro 10 secondi", ""); }
     window.alert("⚠️ NIENTE SALVATO: " + (e && e.scaduto ? "il database non ha risposto entro 10 secondi (linea caduta?)" : erroreTesto(e)) + ".\n\nLe modifiche sono ancora qui a video: non chiudere la pagina e riprova col 💾.");
   });
 }

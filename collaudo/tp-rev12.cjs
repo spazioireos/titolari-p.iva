@@ -37,7 +37,7 @@ const info = pg => pg.evaluate(() => { const i = document.querySelector('[data-i
   const A = await entra(br, 'tpiva11', 'tp12a'); const a = await info(A.pg);
   T('R00 rev 11 (prima): né suggerimenti sulla struttura né tendina sull\'oggetto', !a.list && a.rip === null); await A.ctx.close();
   const B = await entra(br, 'tpiva', 'tp12b'); const b = await info(B.pg);
-  T('R01 targhetta rev 12', /rev 12/.test(await B.pg.evaluate(() => document.body.innerText)));
+  T('R01 targhetta rev 12 o successiva', (m => m && +m[1] >= 12)((await B.pg.evaluate(() => document.body.innerText)).match(/rev (\d+) ·/)));
   T('R02 «Struttura» propone le strutture degli altri incarichi, senza doppioni (maiuscole e spazi ignorati)', b.list === 'tp-sugg-struttura' && b.opz.length === 1 && b.opz[0] === 'Istituto Comprensivo Prova', b.opz.join(' · '));
   T('R03 tendina «📋 Riprendi un oggetto già scritto…» con gli oggetti degli altri incarichi, in ordine alfabetico', b.rip && b.rip[0] === '📋 Riprendi un oggetto già scritto…' && JSON.stringify(b.ripv.slice(1)) === JSON.stringify(['Laboratorio teatrale', OGG1]), (b.rip || []).join(' | '));
   T('R04 la tendina non è un dato: bianca, scritta 13px, alta almeno 38px', b.stileRip && b.stileRip.bg === 'rgb(255, 255, 255)' && b.stileRip.fs === '13px' && b.stileRip.h >= 38, JSON.stringify(b.stileRip));
