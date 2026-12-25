@@ -17,7 +17,7 @@ async function apri(br, dir, id, opz){
   opz = opz || {};
   const ctx = await br.newContext({ viewport: opz.vp || { width: 1280, height: 900 }, acceptDownloads: true });
   await ctx.addInitScript(x => { window.__FAKEFB_SEED__ = x; }, seme(id));
-  if (opz.senzaLib) await ctx.route('**/gestionale-v1.js', r => r.abort());
+  if (opz.senzaLib) await ctx.route('**/gestionale-v*.js', r => r.abort());
   const pg = await ctx.newPage(); const E = []; pg.on('pageerror', e => E.push(e.message.slice(0, 160)));
   pg.D = []; pg.on('dialog', d => { pg.D.push(d.message()); d.accept().catch(() => {}); });
   await pg.goto(BASE + dir + '/'); await pg.waitForSelector('#lgMail'); await pg.fill('#lgMail', ADMIN); await pg.fill('#lgPwd', PWD); await pg.click('#lgOk');
@@ -26,7 +26,7 @@ async function apri(br, dir, id, opz){
   await pg.locator('.inc-riga').first().click(); await pg.waitForTimeout(400);
   return { ctx, pg, E };
 }
-const testo = pg => pg.evaluate(() => document.body.innerText.replace(/rev 1[23] · \d\d[a-z]{3}\d\d/g, 'REV').replace(/\s+/g, ' '));
+const testo = pg => pg.evaluate(() => document.body.innerText.replace(/rev 1\d · \d\d[a-z]{3}\d\d/g, 'REV').replace(/\s+/g, ' '));
 const pulsanti = pg => pg.$$eval('button', bs => bs.map(b => [b.innerText.trim(), b.getAttribute('data-col') || '', getComputedStyle(b).backgroundColor, b.id].join('|')));
 const registro = pg => pg.evaluate(() => JSON.parse(localStorage.getItem('spazioireos_errori') || '[]'));
 async function salvaStruttura(pg, v){
@@ -36,10 +36,10 @@ async function salvaStruttura(pg, v){
 }
 (async () => {
   const br = await chromium.launch();
-  const REVF = (fs.readFileSync(path.join(__dirname, '..', 'corpo.js'), 'utf8').match(/var REV = "(rev \d+)"/) || [])[1];
+  const REVF = (fs.readFileSync(path.join(__dirname, '..', 'corpo.js'), 'utf8').match(/var REV = "(rev \d+)"/) || [])[1]; const DATAF = (fs.readFileSync(path.join(__dirname, '..', 'corpo.js'), 'utf8').match(/var REV_DATA = "(\w+)"/) || [])[1];
   const V = await apri(br, 'tpiva12', 't12'); const A = await apri(br, 'tpiva', 't13'); const pg = A.pg;
-  T('R01 targhetta ' + REVF + ' · 23dic26', (await pg.innerText('body')).indexOf(REVF + ' · 23dic26') >= 0);
-  T('R02 la rev 12 non ha la libreria, la ' + REVF + ' sì (v1)', await V.pg.evaluate(() => typeof window.GSI) === 'undefined' && await pg.evaluate(() => window.GSI && GSI.versione) === 'v1');
+  T('R01 targhetta ' + REVF + ' · ' + DATAF, (await pg.innerText('body')).indexOf(REVF + ' · ' + DATAF) >= 0);
+  T('R02 la rev 12 non ha la libreria, la ' + REVF + ' sì (v1)', await V.pg.evaluate(() => typeof window.GSI) === 'undefined' && /^v[1-9]/.test(await pg.evaluate(() => window.GSI && GSI.versione)));
   const t12 = await testo(V.pg), t13 = await testo(pg);
   T('R03 stessa pagina della rev 12 (testo uguale, salvo la targhetta)', t12 === t13, t12.length + ' / ' + t13.length);
   const p12 = await pulsanti(V.pg), p13 = await pulsanti(pg);

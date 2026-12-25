@@ -198,7 +198,7 @@ button{ font-family:inherit; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://spazioireos.github.io/rendicontazione-usoint/comune/v1/gestionale.js"></script>
+<script src="https://spazioireos.github.io/rendicontazione-usoint/comune/v2/gestionale.js"></script>
 <script>
 /* ============================================================================================
    TITOLARI DI PARTITA IVA — incarichi e contratti dei titolari di partita IVA.
@@ -213,8 +213,8 @@ button{ font-family:inherit; }
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 13";
-var REV_DATA = "23dic26";
+var REV = "rev 14";
+var REV_DATA = "25dic26";
 /* rev 13 (23/12/2026, Fase 1): libreria comune v1, registro degli errori nel browser (spazioireos_errori). Senza libreria l'app funziona come prima. */
 if (window.GSI && GSI.errori) { GSI.errori.avvia("Titolari P.IVA", REV); }
 var SCHEMA = 1;
@@ -496,6 +496,45 @@ function pulisci(x){
   o.creato = x.creato || 0; o.modificato = x.modificato || 0; o.ver = x.ver || 0;
   return JSON.parse(JSON.stringify(o));
 }
+/* rev 14 (25/12/2026, Fase 2, P1; Christian: «Si. Si. Browser. Per intero. Si»): REGISTRO DELLE MODIFICHE (libreria comune v2).
+   Dopo ogni 💾 riuscito una riga per incarico nuovo, modificato o eliminato nella collection «registro» (solo aggiunta, ora del server):
+   chi, quando, persona e incarico, i campi cambiati per intero (prima → dopo; per un incarico eliminato tutti i valori che aveva).
+   Anche i documenti firmati: allegato, dati cambiati, eliminato (nome del file, tipo, dimensione, impronta; il file non va nel registro).
+   Il registro si scrive DOPO e non blocca mai: se non si scrive, la riga resta in attesa in questo browser e parte al salvataggio dopo. */
+var COLL_REG = "registro", DEST_REG = "esterni";
+var REG_ETICH = (function(){ var o = {}; F_INC.forEach(function(f){ o[f[0]] = f[1]; }); return o; })();
+function regOn(){ return !!(window.GSI && GSI.registro && db && S.utente); }
+function regDati(x){   /* l'incarico come si salva, con le scelte scritte in parole */
+  if (!x) return null;
+  var o = pulisci(x); F_INC.forEach(function(f){ if (f[2] === "scelta" && o[f[0]]) o[f[0]] = sceltaTesto(f[0], o[f[0]]) || o[f[0]]; });
+  return o;
+}
+var REG_IGN = ["id", "anaId", "nome", "creato", "modificato", "ver"];
+function regDescr(x){ return (x.oggetto || "incarico senza oggetto") + (x.dataAvvio ? " (dal " + x.dataAvvio + (x.dataConclusione ? " al " + x.dataConclusione : "") + ")" : ""); }
+function regOgg(x){ return { tipo: "incarico", id: x.id, nome: nomeIntero(S.ana[x.anaId]) || x.nome || "", incarico: regDescr(x) }; }
+function regRiga(prima, dopo){
+  var campi = GSI.registro.differenze(prima ? regDati(prima) : null, regDati(dopo), { etichette: REG_ETICH, ignora: REG_IGN });
+  if (!prima) campi = campi.filter(function(c){ return c.d !== ""; });
+  if (!campi.length) return null;
+  return { app: "Titolari P.IVA", rev: REV, azione: prima ? "modifica incarico" : "nuovo incarico", oggetto: regOgg(dopo), campi: campi };
+}
+function regEliminato(prima){
+  var campi = GSI.registro.differenze(regDati(prima), null, { etichette: REG_ETICH, ignora: REG_IGN }).filter(function(c){ return c.p !== ""; });
+  return { app: "Titolari P.IVA", rev: REV, azione: "incarico eliminato", oggetto: regOgg(prima), campi: campi };
+}
+function regAllegato(azione, m, campi){
+  return { app: "Titolari P.IVA", rev: REV, azione: azione, oggetto: { tipo: "documento", id: m.id, nome: nomeIntero(S.ana[m.anaId]) || m.nome || "", documento: m.nomeFile || "" }, campi: campi || [] };
+}
+function regScrivi(righe){
+  if (!regOn()) return;
+  var coll = db.collection(COLL_REG), ut = S.utente;
+  GSI.registro.riprova(coll, DEST_REG, ut).then(function(){
+    return Promise.all(righe.filter(Boolean).map(function(r){ return GSI.registro.scrivi(coll, DEST_REG, r, ut); }));
+  }).then(function(){
+    var n = GSI.registro.inAttesa(DEST_REG);
+    if (n) toast("✓ Salvato. ⚠️ Registro delle modifiche non scritto: " + n + (n === 1 ? " riga resta" : " righe restano") + " in attesa in questo browser, le rimando al prossimo salvataggio.", "#b45309");
+  }).catch(function(){});
+}
 function salva(){
   if (S.salvando) return;
   var ids = Object.keys(S.sporche), del = Object.keys(S.eliminati);
@@ -508,10 +547,12 @@ function salva(){
   ids.forEach(function(id){ var x = S.inc[id]; x.modificato = ora; if (!x.creato) x.creato = ora; x.ver = (x.ver || 0) + 1; b.set(db.collection(COLL).doc(id), pulisci(x)); });
   del.forEach(function(id){ b["delete"](db.collection(COLL).doc(id)); });
   attesaMax(b.commit(), 10000).then(function(){
+    var righeReg = regOn() ? ids.map(function(id){ return regRiga(S.orig[id] || null, S.inc[id]); }).concat(del.map(function(id){ return S.orig[id] ? regEliminato(S.orig[id]) : null; })) : [];   /* rev 14 */
     ids.forEach(function(id){ S.orig[id] = JSON.parse(JSON.stringify(S.inc[id])); });
     del.forEach(function(id){ delete S.orig[id]; });
     S.sporche = {}; S.eliminati = {}; S.salvando = false; render();
     toast("✓ Salvato nell'archivio: " + ids.length + (ids.length === 1 ? " incarico" : " incarichi") + (del.length ? ", " + del.length + " eliminati" : "") + ".", "#15803d");
+    regScrivi(righeReg);   /* rev 14: dopo il salvataggio, mai prima */
   }).catch(function(e){
     S.salvando = false;
     ids.forEach(function(id){ if (S.orig[id]){ S.inc[id].ver = S.orig[id].ver; S.inc[id].modificato = S.orig[id].modificato; } else { S.inc[id].creato = 0; S.inc[id].ver = 0; } });
@@ -784,6 +825,7 @@ function moduloAllegato(o){
       }).then(function(meta){
         S.all[meta.id] = meta; S.allOcc = false; chiudiModale(); render();
         toast("✓ Documento allegato nell'archivio: " + meta.nomeFile, "#15803d");
+        regScrivi([regAllegato("documento firmato allegato", meta, [{ c: "Documento", p: "", d: meta.nomeFile }, { c: "Che documento è", p: "", d: allTipoTesto(meta.tipo) }, { c: "Incarico", p: "", d: meta.incaricoDesc || "" }, { c: "Dimensione", p: "", d: dimTxt(meta.byte) }, { c: "Impronta SHA-256", p: "", d: meta.sha256 || "" }, { c: "Note", p: "", d: meta.note || "" }].filter(function(c){ return c.d; }))]);   /* rev 14 */
       }).catch(function(e){
         S.allOcc = false; bt.disabled = false; an.disabled = false; st.textContent = "";
         window.alert("⚠️ Documento NON allegato: " + errAll(e) + ".\n\n" + (e && e.pulito === false ? "Potrebbero essere rimasti nell'archivio dei pezzi senza scheda: non si vedono e non danno fastidio." : "Nell'archivio non è rimasto niente a metà.") + " Riprova quando la linea è buona.");
@@ -791,7 +833,9 @@ function moduloAllegato(o){
     } else {
       dati.modificato = Date.now();
       attesaMax(db.collection(COLL_ALL).doc(m.id).update(dati), 15000).then(function(){
+        var cambi = [["tipo", "Che documento è"], ["incaricoDesc", "Incarico"], ["note", "Note"]].map(function(f){ var p = f[0] === "tipo" ? allTipoTesto(m.tipo) : (m[f[0]] || ""), d = f[0] === "tipo" ? allTipoTesto(dati.tipo) : (dati[f[0]] || ""); return p !== d ? { c: f[1], p: p, d: d } : null; }).filter(Boolean);   /* rev 14 */
         Object.keys(dati).forEach(function(k){ m[k] = dati[k]; }); S.allOcc = false; chiudiModale(); render(); toast("✓ Dati del documento salvati.", "#15803d");
+        if (cambi.length) regScrivi([regAllegato("dati del documento cambiati", m, cambi)]);
       }).catch(function(e){ S.allOcc = false; bt.disabled = false; an.disabled = false; window.alert("⚠️ Dati del documento NON salvati: " + errAll(e) + "."); });
     }
   };
@@ -814,7 +858,8 @@ function eliminaAllegato(id){
     "Si cancella SUBITO dall'archivio (non serve il 💾) e non si recupera, se non da un 📥 Backup fatto prima con i documenti dentro.")) return;
   S.allOcc = true;
   var b = db.batch(); b["delete"](db.collection(COLL_ALL).doc(id)); for (var k = 0; k < (m.parti || 0); k++) b["delete"](partiRef(id).doc(pad4(k)));
-  attesaMax(b.commit(), 15000).then(function(){ delete S.all[id]; S.allOcc = false; render(); toast("Documento eliminato: " + m.nomeFile, "#134e4a"); })
+  attesaMax(b.commit(), 15000).then(function(){ delete S.all[id]; S.allOcc = false; render(); toast("Documento eliminato: " + m.nomeFile, "#134e4a");
+    regScrivi([regAllegato("documento firmato eliminato", m, [{ c: "Documento", p: m.nomeFile, d: "" }, { c: "Che documento è", p: allTipoTesto(m.tipo), d: "" }, { c: "Incarico", p: m.incaricoDesc || "", d: "" }, { c: "Dimensione", p: dimTxt(m.byte), d: "" }, { c: "Allegato il", p: quando(m.caricato), d: "" }, { c: "Impronta SHA-256", p: m.sha256 || "", d: "" }].filter(function(c){ return c.p; }))]); })   /* rev 14 */
     .catch(function(e){ S.allOcc = false; window.alert("⚠️ Documento NON eliminato: " + errAll(e) + ". È ancora nell'archivio."); });
 }
 function htmlAllegato(m, conInc){
@@ -913,6 +958,7 @@ function ripristina(file){
     var b = db.batch(); o.incarichi.forEach(function(x){ b.set(db.collection(COLL).doc(x.id), pulisci(x)); });
     S.allOcc = true;
     attesaMax(b.commit(), 15000).then(function(){
+      regScrivi([{ app: "Titolari P.IVA", rev: REV, azione: "ripristino da backup", oggetto: { tipo: "archivio", nome: "backup del " + (o.__creato ? quando(Date.parse(o.__creato)) : "?") }, nCampi: n, nota: n + (n === 1 ? " incarico riscritto" : " incarichi riscritti") + " dal file" + (nuovi.length ? ", " + nuovi.length + " documenti firmati da rimettere" : "") }]);   /* rev 14 */
       var msg = "✓ Ripristinati " + n + " incarichi.";
       if (o.modello){ if (modScrivi({ nome: o.modello.nome, b64: o.modello.b64, quando: Date.now() })) msg += " Rimesso anche il modello Word."; else msg += " ⚠️ Il modello Word NON si è potuto rimettere (spazio del browser)."; }
       var fatti = 0, i = 0;

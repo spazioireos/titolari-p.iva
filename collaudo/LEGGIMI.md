@@ -41,3 +41,6 @@ NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev13.cjs 8340   # serve
 
 ## Collaudo integrato del 23/12/2026 (dopo Fase 0 e prime versioni della Fase 1)
 `tp-rev11` R17: aspetta l'attributo `data-col` di «Entra» (lo script dei colori gira al fotogramma dopo): falliva 1 volta su 4. Attesa aggiornata, non aggirata. 4/4 giri 19/0.
+
+## rev 14 (25/12/2026, sul ramo): registro delle modifiche (Fase 2)
+`tp-rev14.cjs` **20/0** (serve la copia della rev 13 in `comune/.banco/tpiva13` e la libreria v2). `tp-rev13.cjs` aggiornato: data letta dal file, libreria v1 o più nuova.
