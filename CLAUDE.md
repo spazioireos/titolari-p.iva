@@ -7,7 +7,7 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 - **Unico file pubblicato**: `index.html`, **JavaScript vanilla (ES5)**. Si rifà con `bash build.sh` da `testa.html` (stile e struttura) +
   `corpo.js` (logica). **Non modificare `index.html` a mano.** `build.sh` mette la configurazione Firebase, controlla la sintassi
   (`node --check`) e copia la pagina nel banco comune (`/tpiva/`).
-- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 14 · 25dic26 — sul ramo di lavoro, NON su `main`** (registro delle modifiche, Fase 2; su `main` la rev 13). Prima: **rev 13 · 23dic26 — portata su `main` il 23/12/2026 insieme a Collaboratori rev 42 e alla pagina integrata rev 20 («Main»)** (prima su `main` la rev 12).
+- **Numero di revisione**: costanti `REV` e `REV_DATA` in `corpo.js`. **Attuale: rev 14 · 25dic26 — portata su `main` il 25/12/2026 insieme ad Anagrafiche rev 17, alla pagina integrata rev 22 e alla libreria comune v2 («Nu\*»)** (registro delle modifiche, Fase 2; prima su `main` la rev 13). Prima: **rev 13 · 23dic26 — portata su `main` il 23/12/2026 insieme a Collaboratori rev 42 e alla pagina integrata rev 20 («Main»)** (prima su `main` la rev 12).
   📜 **rev 14 (25/12/2026, Fase 2, P1; Christian: «Si. Si. Browser. Per intero. Si» alla proposta)**: **registro delle modifiche** con la **libreria comune v2**
   (`GSI.registro`; prima v1). Dopo ogni 💾 riuscito, nella collection `registro` (solo aggiunta, ora del server; `regScrivi`, `regRiga`, `regEliminato`, `regDati`,
   `REG_ETICH`): una riga per incarico «nuovo incarico» (solo i campi scritti), «modifica incarico» (i campi cambiati, prima → dopo, per intero; le scelte in parole:
