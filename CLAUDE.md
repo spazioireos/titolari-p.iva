@@ -184,3 +184,6 @@ sezione Titolari di partita iva con webapp che consenta di fare un contratto»; 
 3. Vale per intero il §10 del `CLAUDE.md` delle altre app (sicurezza dei dati, diciture che non si toccano, celle modificabili giallo con bordo
    ambra, niente sotto i 12,5px, report Excel nello standard A4) e il §11 (salvare spesso, dati veri solo nella cartella privata del Drive).
 4. Rispondere in italiano, senza narrare i passaggi.
+5. **Verifica d'impatto e tracciabilità dei flussi**: vale il §10.10 delle altre app (Christian, 27/12/2026: «Sì, anche nei CLAUDE.md»): prima di ogni
+   modifica scheda d'impatto su tutti i repository (chi usa l'elemento, dipendenze indirette, processi, verifiche da ripetere, compatibilità);
+   impatto trasversale solo con nulla osta; ogni flusso fra app ricostruibile dall'origine alla destinazione.
