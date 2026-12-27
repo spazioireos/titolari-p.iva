@@ -11,8 +11,8 @@
    ⚠️ Nel file NON c'è nessun dato personale: tutto arriva da Firebase dopo l'accesso.
    ⚠️ Mai salvataggio automatico: si scrive solo col 💾.
    ============================================================================================ */
-var REV = "rev 14";
-var REV_DATA = "25dic26";
+var REV = "rev 15";
+var REV_DATA = "27dic26";
 /* rev 13 (23/12/2026, Fase 1): libreria comune v1, registro degli errori nel browser (spazioireos_errori). Senza libreria l'app funziona come prima. */
 if (window.GSI && GSI.errori) { GSI.errori.avvia("Titolari P.IVA", REV); }
 var SCHEMA = 1;

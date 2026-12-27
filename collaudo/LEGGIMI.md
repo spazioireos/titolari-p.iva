@@ -44,3 +44,6 @@ NODE_PATH=/opt/node-tools/node_modules node collaudo/tp-rev13.cjs 8340   # serve
 
 ## rev 14 (25/12/2026, sul ramo): registro delle modifiche (Fase 2)
 `tp-rev14.cjs` **20/0** (serve la copia della rev 13 in `comune/.banco/tpiva13` e la libreria v2). `tp-rev13.cjs` aggiornato: data letta dal file, libreria v1 o più nuova.
+
+## rev 15 (27/12/2026, su `main`): libreria comune v3
+`tp-rev15.cjs` **13/0** (serve la copia della rev 14 in `comune/.banco/tpiva14`, rifatta con `localizza.py` dall'`index.html` della rev 14, e la libreria v3). `tp-rev14.cjs` aggiornato: libreria v2 o più nuova, data letta dal file, targhetta tolta anche per la rev 15.

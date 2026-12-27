@@ -26,7 +26,7 @@ async function apri(br, dir, id, opz){
   await pg.locator('.inc-riga').first().click(); await pg.waitForTimeout(400);
   return { ctx, pg, E };
 }
-const testo = pg => pg.evaluate(() => document.body.innerText.replace(/rev 1[34] · \d\d[a-z]{3}\d\d/g, 'REV').replace(/\s+/g, ' '));
+const testo = pg => pg.evaluate(() => document.body.innerText.replace(/rev 1[3-9] · \d\d[a-z]{3}\d\d/g, 'REV').replace(/\s+/g, ' '));
 const pulsanti = pg => pg.$$eval('button', bs => bs.map(b => [b.innerText.trim(), b.getAttribute('data-col') || '', getComputedStyle(b).backgroundColor, b.id].join('|')));
 const registro = pg => pg.evaluate(() => JSON.parse(localStorage.getItem('spazioireos_errori') || '[]'));
 async function salvaStruttura(pg, v){
@@ -45,7 +45,7 @@ async function salva(pg){ await pg.click('#btnSalva'); await pg.waitForTimeout(1
   const br = await chromium.launch();
   const REVF = (fs.readFileSync(path.join(__dirname, '..', 'corpo.js'), 'utf8').match(/var REV = "(rev \d+)"/) || [])[1];
   const V = await apri(br, 'tpiva13', 't13'); const A = await apri(br, 'tpiva', 't14'); const pg = A.pg;
-  T('G01 targhetta ' + REVF + ' e libreria comune v2', (await pg.innerText('body')).indexOf(REVF + ' · 25dic26') >= 0 && await pg.evaluate(() => window.GSI && GSI.versione) === 'v2');
+  T('G01 targhetta ' + REVF + ' e libreria comune v2 o più nuova', (await pg.innerText('body')).indexOf(REVF + ' · ' + (fs.readFileSync(path.join(__dirname, '..', 'corpo.js'), 'utf8').match(/var REV_DATA = "(\w+)"/) || [])[1]) >= 0 && /^v[2-9]$/.test(await pg.evaluate(() => window.GSI && GSI.versione)));   /* dalla rev 15: v3, data letta dal file */
   const t13 = await testo(V.pg), t14 = await testo(pg);
   T('G02 stessa pagina della rev 13 (salvo la targhetta)', t13 === t14, t13.length + ' / ' + t14.length);
   const p13 = (await pulsanti(V.pg)).join('\n'), p14 = (await pulsanti(pg)).join('\n');
